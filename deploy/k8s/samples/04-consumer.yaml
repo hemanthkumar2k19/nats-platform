@@ -1,0 +1,15 @@
+# NACK Consumer CRD
+# Declaratively manages a durable pull consumer for processing order events
+apiVersion: jetstream.nats.io/v1beta2
+kind: Consumer
+metadata:
+  name: order-processor
+spec:
+  streamName: ORDERS
+  durableName: order-processor
+  deliverPolicy: all
+  ackPolicy: explicit
+  ackWait: 30s
+  maxDeliver: 5
+  filterSubject: "orders.created"
+  account: ecommerce-account

@@ -1,0 +1,22 @@
+# KIND 4-node cluster configuration for NATS deployment
+# Simulates 1 control-plane and 3 distinct worker nodes
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: nats-local
+nodes:
+  - role: control-plane
+    extraPortMappings:
+      # NATS Client Port (Host 4222 -> NodePort 30222)
+      - containerPort: 30222
+        hostPort: 4222
+        listenAddress: "127.0.0.1"
+        protocol: TCP
+      # NATS Monitoring Port (Host 8222 -> NodePort 30822)
+      - containerPort: 30822
+        hostPort: 8222
+        listenAddress: "127.0.0.1"
+        protocol: TCP
+  # 3 Worker nodes to test true pod anti-affinity and Raft quorum
+  - role: worker
+  - role: worker
+  - role: worker

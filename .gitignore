@@ -47,3 +47,11 @@ tmp/
 # Custom
 feature.md 
 fix.md 
+
+# Logs
+logs.txt
+
+# Local decentralized auth generated secrets & overrides
+*.creds
+deploy/k8s/creds/
+deploy/k8s/nats-jwt-values.yaml

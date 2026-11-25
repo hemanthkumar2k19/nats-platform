@@ -1,0 +1,149 @@
+# NACK (NATS Controllers for Kubernetes) Values
+# Reference structure from: helm show values nats/nack (chart image 0.25.0)
+# Active settings for this demo are uncommented; optional settings remain
+# commented for reference.
+
+# global:
+#   # global labels will be applied to all resources deployed by the chart
+#   labels: {}
+
+jetstream:
+  enabled: true
+
+  # image:
+  #   repository: natsio/jetstream-controller
+  #   tag: 0.25.0
+  #   pullPolicy: IfNotPresent
+  #   registry: docker.io
+
+  # NATS connection settings
+  # Authenticates using the scoped ECOMMERCE user .creds Secret
+  nats:
+    url: "nats://nats:4222"
+
+    # The nkey file to load in to connect to the NATS Server.
+    # nkey:
+    #   secret:
+    #     name: nats-sys-nkey
+    #     key: sys.nkey
+
+    # The credentials file to load in to connect to the NATS Server.
+    credentials:
+      secret:
+        name: orders-client-creds
+        key: orders-client.creds
+
+  # TLS (enabled must be true and secretName specified to use)
+  # tls:
+  #   enabled: false
+  #   tlsFirst: false
+  #   secretName:
+  #   settings:
+  #     client_cert: "/etc/nats/certs/tls.crt"
+  #     client_key: "/etc/nats/certs/tls.key"
+  #     client_ca: "/etc/nats/certs/ca.crt"
+  #     timeout: 3
+
+  # Environment variables to add to the controller container
+  # env: {}
+
+  # Additional arguments to pass to the controller process
+  additionalArgs: ["--sync-interval=15s"]
+
+  # Enable controller-runtime backend so NACK periodically reconciles
+  # out-of-band drift (such as manual stream deletion via nats CLI).
+  controlLoop: true
+
+# Restrict the controller to only watch resources in its current namespace
+# namespaced: false
+
+# Use legacy naming and labels for backwards compatibility
+# useLegacyNames: true
+
+# nameOverride: ""
+# namespaceOverride: ""
+# imagePullSecrets: []
+# serviceAccountName: ""
+# automountServiceAccountToken: true
+# priorityClassName: null
+# additionalVolumes: []
+# additionalVolumeMounts: []
+
+# Rules to be applied to ClusterRole or Role
+# rbacRules: |
+#   rules:
+#   - apiGroups: [""]
+#     resources: ["events"]
+#     verbs: ["create", "update", "patch"]
+#   - apiGroups: [""]
+#     resources: ["secrets"]
+#     verbs: ["get", "watch", "list"]
+#   - apiGroups: ["jetstream.nats.io"]
+#     resources:
+#     - streams
+#     - streams/status
+#     - objectstores
+#     - objectstores/status
+#     - keyvalues
+#     - keyvalues/status
+#     - consumers
+#     - consumers/status
+#     - streamtemplates
+#     - streamtemplates/status
+#     - accounts
+#     - accounts/status
+#     verbs: ["create", "get", "list", "watch", "patch", "update", "delete"]
+
+# podAnnotations: {}
+# securityContext: {}
+# containerSecurityContext: {}
+# affinity: {}
+# nodeSelector: {}
+# tolerations: []
+# resources: {}
+
+# Toggle to prevent the controller making changes to NATS streams/consumers
+# readOnly: false
+
+# ------------------------------------------------------------------------------
+# Reference: jetstream-controller CLI Flags (v0.25.0)
+# Source: kubectl exec deploy/nack -- /jetstream-controller --help
+# Pass any of these under jetstream.additionalArgs (e.g. ["--sync-interval=15s"])
+# ------------------------------------------------------------------------------
+# Controller & Reconciliation Flags:
+#   -control-loop                 Experimental: Run controller with a full reconciliation control loop
+#   -sync-interval duration       Interval to perform scheduled reconcile (default 1m0s)
+#   -cleanup-period duration      Period to run object cleanup (default 30s)
+#   -crd-connect                  Make NATS connections from CRD config, not global config (ignored in control-loop)
+#   -namespace string             Restrict to a namespace
+#   -read-only                    Starts the controller without causing changes to the NATS resources
+#   -health-probe-bind-address    Probe endpoint bind address (default ":8081")
+#   -kubeconfig string            Path to kubeconfig (only required if out-of-cluster)
+#   -version                      Print the version and exit
+#
+# NATS Connection & Security Flags:
+#   -s string                     NATS Server URL
+#   -creds string                 NATS Credentials
+#   -nkey string                  NATS NKey
+#   -cache-dir string             Directory to store cached credential and TLS files
+#   -tlsca string                 NATS TLS certificate authority chain
+#   -tlscert string               NATS TLS public certificate
+#   -tlskey string                NATS TLS private key
+#   -tlsfirst                     Force explicit TLS without waiting for Server INFO
+#
+# Logging Flags (klog):
+#   -v value                      Log level verbosity
+#   -vmodule value                Comma-separated list of pattern=N settings for file-filtered logging
+#   -logtostderr                  Log to stderr instead of files (default true)
+#   -alsologtostderr              Log to stderr as well as files
+#   -stderrthreshold value        Log threshold for stderr (default 2)
+#   -legacy_stderr_threshold_behavior  Honor/ignore stderrthreshold when logtostderr=true (default true)
+#   -log_dir string               Write log files in this directory
+#   -log_file string              Use this log file
+#   -log_file_max_size uint       Max log file size in MB, 0 = unlimited (default 1800)
+#   -log_backtrace_at value       Emit stack trace at file:N
+#   -add_dir_header               Add file directory to log message header
+#   -one_output                   Write logs only to their native severity level
+#   -skip_headers                 Avoid header prefixes in log messages
+#   -skip_log_headers             Avoid headers when opening log files
+

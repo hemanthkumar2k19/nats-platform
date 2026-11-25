@@ -1,0 +1,14 @@
+# NACK Account CRD
+# Defines the connection profile and .creds Secret binding for the ECOMMERCE tenant
+apiVersion: jetstream.nats.io/v1beta2
+kind: Account
+metadata:
+  name: ecommerce-account
+spec:
+  name: ECOMMERCE
+  servers:
+    - nats://nats:4222
+  creds:
+    secret:
+      name: orders-client-creds
+    file: orders-client.creds

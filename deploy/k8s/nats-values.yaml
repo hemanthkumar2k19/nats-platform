@@ -1,0 +1,248 @@
+# NATS Official Helm Chart Values (nats/nats)
+# Reference structure from: helm show values nats/nats (chart appVersion 2.15.3)
+# Active settings for this 3-node JetStream + Multi-Tenancy demo are uncommented;
+# unused/optional chart sections remain commented for reference.
+
+# ------------------------------------------------------------------------------
+# Global & Common Options
+# ------------------------------------------------------------------------------
+# global:
+#   image:
+#     pullPolicy:
+#     pullSecretNames: []
+#     registry:
+#   labels: {}
+
+# nameOverride:
+# fullnameOverride:
+# namespaceOverride:
+
+# tlsCA:
+#   enabled: false
+#   configMapName:
+#   secretName:
+#   dir: /etc/nats-ca-cert
+#   key: ca.crt
+
+# ------------------------------------------------------------------------------
+# NATS Server Config (nats.conf)
+# ------------------------------------------------------------------------------
+config:
+  cluster:
+    enabled: true
+    # port: 6222
+    replicas: 3
+    # noAdvertise: true
+    # routeURLs:
+    #   user:
+    #   password:
+    #   useFQDN: false
+    #   k8sClusterDomain: cluster.local
+    # tls:
+    #   enabled: false
+    #   secretName:
+    #   dir: /etc/nats-certs/cluster
+    #   cert: tls.crt
+    #   key: tls.key
+    #   merge: {}
+    #   patch: []
+    # merge: {}
+    # patch: []
+
+  jetstream:
+    enabled: true
+    fileStore:
+      enabled: true
+      # dir: /data
+      pvc:
+        enabled: true
+        size: 2Gi
+        storageClassName: "standard"
+        # merge: {}
+        # patch: []
+        # name:
+      maxSize: 1Gi
+    # memoryStore:
+    #   enabled: false
+    #   maxSize: 512Mi
+    # merge: {}
+    # patch: []
+
+  # nats:
+  #   port: 4222
+  #   tls:
+  #     enabled: false
+  #     secretName:
+  #     dir: /etc/nats-certs/nats
+  #     cert: tls.crt
+  #     key: tls.key
+
+  # leafnodes:
+  #   enabled: false
+  #   port: 7422
+
+  # websocket:
+  #   enabled: false
+  #   port: 8080
+  #   ingress:
+  #     enabled: false
+  #     hosts: []
+
+  # mqtt:
+  #   enabled: false
+  #   port: 1883
+
+  # gateway:
+  #   enabled: false
+  #   port: 7222
+
+  # monitor:
+  #   enabled: true
+  #   port: 8222
+  #   tls:
+  #     enabled: false
+
+  # profiling:
+  #   enabled: false
+  #   port: 65432
+
+  resolver:
+    enabled: true
+    dir: /data/resolver
+    pvc:
+      enabled: true
+      size: 1Gi
+      storageClassName: "standard"
+    merge:
+      type: full
+      interval: 2m
+      timeout: 1.9s
+      allow_delete: true
+
+  # Lame Duck Mode: gracefully drain clients before pod termination
+  lameDuckGracePeriod: 10s
+  lameDuckDuration: 30s
+
+  # serverNamePrefix: ""
+
+  # Operator mode JWT settings (operator, system_account, resolver_preload) are
+  # supplied via the gitignored deploy/k8s/nats-jwt-values.yaml override generated
+  # by nsc in README.md. Do not add static config.merge.accounts when operator
+  # mode is active.
+  # merge: {}
+  # patch: []
+
+# ------------------------------------------------------------------------------
+# StatefulSet -> Pod Template -> Containers
+# ------------------------------------------------------------------------------
+# container:
+#   image:
+#     repository: nats
+#     tag: 2.15.3-alpine
+#     pullPolicy:
+#     registry:
+#     digest:
+#     fullImageName:
+#   ports: {}
+#   env: {}
+#   startupProbe: {}
+#   readinessProbe: {}
+#   livenessProbe: {}
+#   merge: {}
+#   patch: []
+#   resources: {}
+
+# reloader:
+#   enabled: true
+#   image:
+#     repository: natsio/nats-server-config-reloader
+#     tag: 0.25.0
+#   env: {}
+#   merge: {}
+
+# Disabled to keep the NATS server pod at 2 containers (nats + reloader)
+promExporter:
+  enabled: false
+  # image:
+  #   repository: natsio/prometheus-nats-exporter
+  #   tag: 0.20.3
+  # port: 7777
+  # monitorDomain: localhost
+  # podMonitor:
+  #   enabled: false
+
+# ------------------------------------------------------------------------------
+# Service & Kubernetes Extension Points
+# ------------------------------------------------------------------------------
+service:
+  # enabled: true
+  # ports:
+  #   nats:
+  #     enabled: true
+  #   monitor:
+  #     enabled: false
+  # Expose client (4222) and monitor (8222) via KIND NodePort mappings
+  merge:
+    spec:
+      type: NodePort
+      ports:
+        - name: client
+          port: 4222
+          nodePort: 30222
+        - name: monitor
+          port: 8222
+          nodePort: 30822
+  # patch: []
+  # name:
+
+# statefulSet:
+#   merge: {}
+#   patch: []
+#   name:
+
+podTemplate:
+  # configChecksumAnnotation: false
+  # Must be >= lameDuckGracePeriod + lameDuckDuration + 20s overhead
+  terminationGracePeriodSeconds: 60
+  # topologySpreadConstraints: {}
+  merge:
+    spec:
+      # Enforce strict 1-pod-per-node scheduling across the 3 KIND worker nodes.
+      # Scoped to component: nats so helper pods do not block NATS server pods.
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchExpressions:
+                  - key: app.kubernetes.io/name
+                    operator: In
+                    values:
+                      - nats
+                  - key: app.kubernetes.io/component
+                    operator: In
+                    values:
+                      - nats
+              topologyKey: "kubernetes.io/hostname"
+  # patch: []
+
+# headlessService:
+#   merge: {}
+# configMap:
+#   merge: {}
+# podDisruptionBudget:
+#   enabled: true
+# serviceAccount:
+#   enabled: false
+
+# ------------------------------------------------------------------------------
+# NATS Box (Disabled since nats CLI is used directly from Mac host)
+# ------------------------------------------------------------------------------
+natsBox:
+  enabled: false
+  # contexts: {}
+  # defaultContextName: default
+  # container: {}
+  # deployment: {}
+  # podTemplate: {}
+
+# extraResources: []
