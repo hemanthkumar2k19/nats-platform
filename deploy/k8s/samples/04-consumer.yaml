@@ -1,15 +1,62 @@
 # NACK Consumer CRD
-# Declaratively manages a durable pull consumer for processing order events
+# Reference schema from: kubectl explain consumer.spec --recursive (jetstream.nats.io/v1beta2)
+# Active settings for this demo are uncommented; optional settings remain
+# commented for reference.
 apiVersion: jetstream.nats.io/v1beta2
 kind: Consumer
 metadata:
   name: order-processor
 spec:
+  # Stream binding, consumer identity, filtering, and delivery policy
+  # deliverPolicy enum: all | last | new | byStartSequence | byStartTime | lastPerSubject
   streamName: ORDERS
   durableName: order-processor
+  # description: ""
+  # metadata: {}
   deliverPolicy: all
+  filterSubject: "orders.created"
+  # filterSubjects: []
+  # optStartSeq: 0
+  # optStartTime: ""
+  # replayPolicy: instant
+  # rateLimitBps: 0
+  # headersOnly: false
+  # deliverSubject: ""
+  # deliverGroup: ""
+  # flowControl: false
+  # heartbeatInterval: ""
+
+  # Acknowledgement (none | all | explicit | flow_control), retries, and pull limits
   ackPolicy: explicit
   ackWait: 30s
   maxDeliver: 5
-  filterSubject: "orders.created"
+  # backoff: []
+  # maxAckPending: 1000
+  # maxWaiting: 512
+  # maxRequestBatch: 0
+  # maxRequestExpires: ""
+  # maxRequestMaxBytes: 0
+  # sampleFreq: ""
+
+  # Storage, replication, priority groups, and NACK reconciliation locks
+  # replicas: 0
+  # memStorage: false
+  # jsDomain: ""
+  # inactiveThreshold: ""
+  # pauseUntil: ""
+  # priorityPolicy: ""
+  # priorityGroups: []
+  # pinnedTtl: ""
+  # preventDelete: false
+  # preventUpdate: false
+
+  # Account binding (active) or per-consumer connection overrides
   account: ecommerce-account
+  # servers: []
+  # creds: ""
+  # nkey: ""
+  # tls:
+  #   clientCert: ""
+  #   clientKey: ""
+  #   rootCas: []
+  # tlsFirst: false

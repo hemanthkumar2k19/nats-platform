@@ -4,47 +4,18 @@ This repository provides manifests and runbooks to evaluate and demonstrate NATS
 
 ---
 
-## Architecture Overview
-
-```text
-Mac Host
-  |
-  +-- nsc CLI  (Operator: LOCAL_POC -> Accounts: SYS, ECOMMERCE -> Scoped Signing Key -> .creds)
-  +-- nats CLI (Contexts: sys-admin, orders-app via .creds on 127.0.0.1:4222)
-  +-- Podman Machine (6 CPUs, 8GiB RAM)
-        |
-        +-- KIND Cluster: "nats-local"
-              |
-              +-- Node: control-plane (Ports 4222, 8222 forwarded)
-              +-- Node: worker   ----> Pod: nats-0 (JetStream R3 2Gi, Resolver PVC 1Gi)
-              +-- Node: worker2  ----> Pod: nats-1 (JetStream R3 2Gi, Resolver PVC 1Gi)
-              +-- Node: worker3  ----> Pod: nats-2 (JetStream R3 2Gi, Resolver PVC 1Gi)
-```
-
-- **Topology**: 1 Control-Plane + 3 distinct Worker nodes.
-- **Scheduling**: Pod Anti-Affinity guarantees exactly 1 NATS server pod per worker node.
-- **Quorum**: JetStream R3 Raft consensus survives any single worker node or pod failure without write interruption.
-- **Decentralized Auth (`NKey + JWT`)**: Pure official NATS Operator Mode with the built-in `FULL` Account Resolver (`allow_delete: true`). Operator (`LOCAL_POC`) signs Accounts (`SYS`, `ECOMMERCE` with quotas and a Scoped Signing Key); applications and NACK authenticate via `.creds` files (`User JWT` + `SU...` seed).
-
----
-
 ## Repository Structure
 
-* `deploy/k8s/kind-config.yaml`: Multi-node KIND cluster configuration with port mappings.
-* `deploy/k8s/nats-values.yaml`: Helm values for NATS cluster with JetStream, Anti-Affinity, and `FULL` Account Resolver.
+* `deploy/k8s/kind-config.yaml`: Multi-node KIND cluster configuration with port mappings (`4222 -> 30222`, `8222 -> 30822`).
+* `deploy/k8s/nats-values.yaml`: Helm values for NATS cluster with JetStream, Anti-Affinity, Lame Duck Mode, and `FULL` Account Resolver.
 * `deploy/k8s/nats-jwt-values.yaml`: Local gitignored Helm override containing public Operator JWT, `SYS` ID, and `resolver_preload` generated via `nsc`.
 * `deploy/k8s/creds/`: Local gitignored directory holding exported `.creds` files (`platform-admin.creds`, `orders-client.creds`).
 * `deploy/k8s/nack/nack-values.yaml`: Helm values for NACK JetStream controller using `.creds` Secret auth and control-loop reconciliation.
-* `deploy/k8s/samples/`: Declarative CRD manifests (`Account`, `02-user-secret.yaml.example`, `Stream`, `Consumer`).
-* `docs/deployment.md`: High-density notes on NATS deployment topologies and references.
-* `docs/solution.md`: Responsibility split matrix (Platform vs. App), K8s vs. VM evaluation, and hot-reload behavior.
-* `docs/notes.md`: Resource lifecycle notes and AuthN/AuthZ comparison matrix (`mTLS` vs `Auth Callout` vs `Decentralized`).
-* `docs/decentral_auth.md`: Notes on NKey + JWT entities and verification flow.
-* `docs/CHANGELOG.md`: Log tracking of repository changes.
+* `deploy/k8s/samples/`: Declarative CRD manifests (`01-account.yaml`, `02-user-secret.yaml.example`, `03-stream.yaml`, `04-consumer.yaml`).
 
 ---
 
-## 1. Prerequisites Setup
+## Prerequisites
 
 ### A. Required CLI Tools
 * `podman` (Mac VM with >= 4 CPUs, 6 GiB RAM)
@@ -64,45 +35,8 @@ export DOCKER_HOST="unix://$(podman machine inspect --format '{{.ConnectionInfo.
 
 ---
 
-## 2. Clean Reset (If Migrating From Static Auth or Re-Running)
+## 1. Generate Decentralized Trust Chain
 
-Switching from static `accounts` in `nats.conf` to Operator Mode changes JetStream's on-disk account directory from `ECOMMERCE` to its Account Public Key (`A...`). If you previously ran the static-auth demo on `nats-local`, reset the old sample manifests, Helm releases, PVCs, and CLI contexts first (keeps the KIND cluster intact):
-
-Delete old NACK sample resources:
-```bash
-kubectl delete -f deploy/k8s/samples/ --ignore-not-found
-```
-Uninstall existing NACK and NATS Helm releases:
-```bash
-helm uninstall nack nats --ignore-not-found
-```
-Delete old NATS PVCs so JetStream initializes cleanly under JWT Account IDs:
-```bash
-kubectl delete pvc -l app.kubernetes.io/name=nats
-```
-Remove old NATS CLI contexts:
-```bash
-nats context rm sys-admin --force
-```
-```bash
-nats context rm orders-app --force
-```
-
----
-
-## 3. Step-by-Step Deployment Runbook
-
-### Step 1: Create the Multi-Node KIND Cluster (Skip if Already Created)
-Create the cluster:
-```bash
-kind create cluster --config deploy/k8s/kind-config.yaml
-```
-Verify all 4 nodes are Ready:
-```bash
-kubectl get nodes -o wide
-```
-
-### Step 2: Generate Decentralized Trust Chain (`nsc`)
 Private NKey seeds (`SO...`, `SA...`, `SU...`) stay strictly in your local `nsc` keystore (`~/.local/share/nats/nsc`) and gitignored `.creds` files - never committed to Git.
 
 1. Create the Operator (`LOCAL_POC`) with an embedded `SYS` account. This creates the root Operator keypair (`O...`/`SO...`), the `SYS` Master Identity key (`A...`), a `SYS` Signing Key (`*`), and a default `sys` user (`sys.creds`) used later by `nsc push`:
@@ -190,7 +124,21 @@ config:
 EOF
 ```
 
-### Step 3: Deploy NATS in Operator Mode via Helm
+---
+
+## 2. Setting up Cluster using HELM
+
+### Step 1: Create the Multi-Node KIND Cluster (Skip if Already Created)
+Create the 4-node KIND cluster (`1` control-plane + `3` workers):
+```bash
+kind create cluster --config deploy/k8s/kind-config.yaml
+```
+Verify all 4 nodes are `Ready`:
+```bash
+kubectl get nodes -o wide
+```
+
+### Step 2: Deploy NATS in Operator Mode via Helm
 Add and update the official NATS Helm repository:
 ```bash
 helm repo add nats https://nats-io.github.io/k8s/helm/charts/
@@ -207,13 +155,13 @@ Wait for all 3 StatefulSet pods to roll out:
 kubectl rollout status statefulset/nats
 ```
 
-### Step 4: Push `ECOMMERCE` Account JWT to the Live Resolver
+### Step 3: Push `ECOMMERCE` Account JWT to the Live Resolver
 `SYS` was preloaded at boot via `resolver_preload`; now push the `ECOMMERCE` Account JWT (quotas + `orders-service` Scoped Signing Key) live over `$SYS.REQ.CLAIMS.UPDATE` across all 3 pods without restarting NATS:
 ```bash
 nsc push -A
 ```
 
-### Step 5: Verify Pod Placement and Storage
+### Step 4: Verify Pod Placement and Storage
 Verify 1 pod per worker node:
 ```bash
 kubectl get pods -o wide -l app.kubernetes.io/name=nats
@@ -221,6 +169,53 @@ kubectl get pods -o wide -l app.kubernetes.io/name=nats
 Verify 6 bound PVCs (3 x `2Gi` JetStream + 3 x `1Gi` Resolver):
 ```bash
 kubectl get pvc -l app.kubernetes.io/name=nats
+```
+
+---
+
+## 3. Declarative GitOps with NACK (`.creds` + CRDs)
+
+NACK uses the `orders-client-creds` Kubernetes Secret containing `orders-client.creds` so no plaintext passwords or tokens exist in manifests.
+
+### Step 1: Create the `.creds` Secret in Kubernetes
+Create the Secret directly from the exported `orders-client.creds` file:
+```bash
+kubectl create secret generic orders-client-creds --from-file=orders-client.creds=deploy/k8s/creds/orders-client.creds
+```
+
+### Step 2: Install NACK via Helm
+```bash
+helm upgrade --install nack nats/nack -f deploy/k8s/nack/nack-values.yaml
+```
+Verify that the NACK controller pod is running:
+```bash
+kubectl get pods -l app.kubernetes.io/name=nack
+```
+
+### Step 3: Apply Declarative Sample Manifests
+NACK reconciles `Account`, `Stream`, and `Consumer` independently, so apply them in dependency order (`Account` -> `Stream` -> `Consumer`) to avoid a `stream not found` race:
+1. Apply the `Account` CRD binding:
+```bash
+kubectl apply -f deploy/k8s/samples/01-account.yaml
+```
+2. Apply the `Stream` CRD (`ORDERS`, `replicas: 3`, `file`) and wait for it to become `Ready`:
+```bash
+kubectl apply -f deploy/k8s/samples/03-stream.yaml
+```
+```bash
+kubectl wait --for=condition=Ready stream/orders-stream --timeout=60s
+```
+3. Apply the `Consumer` CRD (`order-processor`):
+```bash
+kubectl apply -f deploy/k8s/samples/04-consumer.yaml
+```
+Verify custom resources in Kubernetes:
+```bash
+kubectl get accounts,streams,consumers
+```
+Inspect the stream CRD status and events:
+```bash
+kubectl describe stream orders-stream
 ```
 
 ---
@@ -316,28 +311,21 @@ Ensure the `orders-app` context is selected:
 nats context select orders-app
 ```
 
-### A. Create a 3-Way Replicated Stream (R3)
-```bash
-nats stream add ORDERS \
-  --subjects "orders.*" \
-  --storage file \
-  --replicas 3 \
-  --retention limits \
-  --max-msgs 1000 \
-  --discard old \
-  --defaults
-```
-Inspect stream metadata:
+### A. Verify NACK-Provisioned R3 Stream & Consumer
+Inspect the 3-way replicated `ORDERS` stream and `order-processor` durable consumer created by NACK in Section 3:
 ```bash
 nats stream info ORDERS
+```
+```bash
+nats consumer report ORDERS
 ```
 
 ### B. Publish Test Messages
 ```bash
-nats pub orders.new '{"order_id": 101, "item": "book"}'
+nats pub orders.created '{"order_id": 101, "item": "book"}'
 ```
 ```bash
-nats pub orders.new '{"order_id": 102, "item": "laptop"}'
+nats pub orders.created '{"order_id": 102, "item": "laptop"}'
 ```
 
 ### C. Simulate Node Failure (Chaos Test)
@@ -347,7 +335,7 @@ kubectl delete pod nats-0
 ```
 While `nats-0` is terminating and restarting, immediately publish another message to verify write availability:
 ```bash
-nats pub orders.new '{"order_id": 103, "item": "phone"}'
+nats pub orders.created '{"order_id": 103, "item": "phone"}'
 ```
 *Observation: Publish succeeds immediately because nodes 1 and 2 maintain Raft quorum.*
 
@@ -361,108 +349,42 @@ Verify stream replicas and messages:
 nats stream info ORDERS
 ```
 
----
-
-## 7. Declarative GitOps with NACK (`.creds` + CRDs)
-
-NACK uses the `orders-client-creds` Kubernetes Secret containing `orders-client.creds` so no plaintext passwords or tokens exist in manifests.
-
-### Step 1: Create the `.creds` Secret in Kubernetes
-Create the Secret directly from the exported `orders-client.creds` file:
-```bash
-kubectl create secret generic orders-client-creds --from-file=orders-client.creds=deploy/k8s/creds/orders-client.creds
-```
-
-### Step 2: Install NACK via Helm
-```bash
-helm upgrade --install nack nats/nack -f deploy/k8s/nack/nack-values.yaml
-```
-Verify that the NACK controller pod is running:
-```bash
-kubectl get pods -l app.kubernetes.io/name=nack
-```
-
-### Step 3: Apply Declarative Sample Manifests
-NACK reconciles `Account`, `Stream`, and `Consumer` independently, so apply them in dependency order (`Account` -> `Stream` -> `Consumer`) to avoid a `stream not found` race:
-1. Apply the `Account` CRD binding:
-```bash
-kubectl apply -f deploy/k8s/samples/01-account.yaml
-```
-2. Apply the `Stream` CRD and wait for it to become `Ready`:
-```bash
-kubectl apply -f deploy/k8s/samples/03-stream.yaml
-```
-```bash
-kubectl wait --for=condition=Ready stream/orders-stream --timeout=60s
-```
-3. Apply the `Consumer` CRD:
-```bash
-kubectl apply -f deploy/k8s/samples/04-consumer.yaml
-```
-Verify custom resources in Kubernetes:
-```bash
-kubectl get accounts,streams,consumers
-```
-Inspect the stream CRD status and events:
-```bash
-kubectl describe stream orders-stream
-```
-
-### Step 4: Verify Assets Inside NATS Broker
-Select the `orders-app` context:
-```bash
-nats context select orders-app
-```
-Check stream created by NACK:
-```bash
-nats stream info ORDERS
-```
-Check durable consumer created by NACK:
-```bash
-nats consumer report ORDERS
-```
-
-### Step 5: Test Automated Drift Reconciliation
+### E. Optional: Test NACK Automated Drift Reconciliation
 Delete the stream manually via CLI:
 ```bash
 nats stream rm ORDERS --force
 ```
-Check again after ~15-60 seconds (`controlLoop: true` with `--sync-interval=15s`):
+Wait ~15-60 seconds (`controlLoop: true` with `--sync-interval=15s`), then check again:
 ```bash
 nats stream info ORDERS
 ```
-*Observation: NACK detects that the stream was removed out-of-band and automatically recreates it to match the desired Kubernetes manifest.*
+*Observation: NACK detects out-of-band removal and recreates `ORDERS` automatically to match the Kubernetes `Stream` CRD.*
 
 ---
 
-## 8. Teardown & Cleanup
+## 7. Teardown & Cleanup
 
-Choose the cleanup level based on what you want to remove:
+Execute cleanup by layer depending on how much you want to remove. To reset and re-run from scratch on the existing KIND cluster (for example, when re-initializing Operator keys or migrating from static auth), run the `kubectl`, `helm`, `nats`, and `nsc` steps and skip `kind`.
 
-### Level 1: Remove NACK Sample Resources & Secret (Keep NACK & NATS Running)
-Delete the declarative sample `Account`, `Stream`, and `Consumer` resources:
+### Level 1: Kubernetes Manifests, Secrets & PVCs (`kubectl`)
+Delete declarative NACK `Account`, `Stream`, and `Consumer` resources and the `.creds` Secret:
 ```bash
-kubectl delete -f deploy/k8s/samples/
+kubectl delete -f deploy/k8s/samples/ --ignore-not-found
 ```
-Delete the `.creds` Secret:
 ```bash
 kubectl delete secret orders-client-creds --ignore-not-found
 ```
-Verify they are removed:
+Verify CRDs are removed:
 ```bash
 kubectl get accounts,streams,consumers
 ```
-*(If you created the `ORDERS` stream manually in Section 6, remove it under the `orders-app` context:)*
-```bash
-nats stream rm ORDERS --force
-```
 
-### Level 2: Remove NATS & NACK Kubernetes Objects (Keep KIND Cluster)
+### Level 2: Helm Releases & Persistent Storage (`helm` + `kubectl`)
 Uninstall NACK and NATS Helm releases:
 ```bash
-helm uninstall nack nats
+helm uninstall nack nats --ignore-not-found
 ```
-Delete JetStream and Resolver PersistentVolumeClaims (preserved by StatefulSet uninstall):
+Delete JetStream and Resolver PVCs (not removed by `helm uninstall` so data initializes cleanly on next install):
 ```bash
 kubectl delete pvc -l app.kubernetes.io/name=nats
 ```
@@ -470,30 +392,35 @@ Verify pods, services, and PVCs are cleared:
 ```bash
 kubectl get pods,svc,pvc
 ```
-*(Optional) Remove NACK CRDs installed by the chart:*
+*(Optional) Delete NACK CRDs installed by the chart:*
 ```bash
-kubectl delete crd accounts.jetstream.nats.io consumers.jetstream.nats.io keyvalues.jetstream.nats.io objectstores.jetstream.nats.io streams.jetstream.nats.io
+kubectl delete crd accounts.jetstream.nats.io consumers.jetstream.nats.io keyvalues.jetstream.nats.io objectstores.jetstream.nats.io streams.jetstream.nats.io --ignore-not-found
 ```
 
-### Level 3: Delete the Entire KIND Cluster (Complete Teardown)
-Delete the KIND cluster:
-```bash
-kind delete cluster --name nats-local
-```
-*(Optional) Stop the Podman VM to free Mac CPU and RAM:*
-```bash
-podman machine stop
-```
-*(Optional) Remove local NATS CLI contexts, generated overrides/creds, and local `nsc` store:*
+### Level 3: NATS CLI Contexts (`nats`)
+Remove saved CLI contexts (and any manually created `ORDERS` stream if NACK did not manage it):
 ```bash
 nats context rm sys-admin --force
 ```
 ```bash
 nats context rm orders-app --force
 ```
+
+### Level 4: Decentralized Keys & Generated Files (`nsc`)
+Remove gitignored Helm overrides, exported `.creds`, and local `nsc` Operator/Account/User keystore:
 ```bash
 rm -rf deploy/k8s/nats-jwt-values.yaml deploy/k8s/creds
 ```
 ```bash
 rm -rf ~/.local/share/nats/nsc ~/.config/nats/nsc
+```
+
+### Level 5: Local Kubernetes Cluster & VM (`kind` + `podman`)
+Delete the KIND cluster entirely:
+```bash
+kind delete cluster --name nats-local
+```
+*(Optional) Stop the Podman VM to free Mac CPU and RAM:*
+```bash
+podman machine stop
 ```

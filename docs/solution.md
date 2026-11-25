@@ -127,6 +127,14 @@ https://docs.nats.io/reference/config/
 | **Security** | `authorization.auth_callout` | Enabling or modifying callout service requires restart |
 
 
-## Authentication
+# Pipeline
+
+## Trigger
+
+## Actions
+
+## Provisioning
+
+## Done
 
 

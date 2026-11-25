@@ -1,24 +1,5 @@
 # NOTES
 
-
-## Defining Process
-
-- Resources
-    - NATS Resources - Controlled by Helm 
-    - Jetstream Resources - Controlled by NACK
-
-- Lifecycle of Resource
-    1. Define and Request
-    2. Provision
-    3. Consume
-        - Read
-    4. Change Request
-        - Update
-        - Delete
-    5. Retire
-    6. Delete
-
-
 ## AuthN / AuthZ Architecture Comparison
 
 | Signal / Dimension | mTLS (`verify_and_map`) | Auth Callout (`auth_callout`) | Decentralized (`JWT + NKey`) |
@@ -36,3 +17,21 @@
 | NACK Integration | K8s Secret with client cert/key matching `nats.conf` user | K8s Secret with credential accepted by Callout (`$JS.API.>`) | K8s Secret with scoped `.creds` signed by Account (`$JS.API.>`) |
 | Operational Overhead & Fit | Low-Med; best with org PKI/SPIFFE and stable user list | High (run HA Callout app); best for OIDC/Vault/LDAP/OPA | Med-High (`nsc` CI + NKey custody); best for native NATS multi-tenancy & edge |
 
+
+## Lame Duck Mode
+
+- This is for graceful shutdown mechanism
+- Avoids
+    - In-flight messages and ACKs
+    - Client Reconnect Strom
+    - Raft Leadership
+    - Routing new clients
+
+```text
+t=0s                t=10s                           t=40s                 t=60s
+|--- Grace Period ---|---- Eviction (Duration) ------|--- 20s Buffer ------|
+|     (10s)          |           (30s)               |                     |
+LDM triggered        No forced drops yet;            Spread-out kicks      K8s SIGKILL
+INFO {ldm:true}      clients migrate voluntarily     of remaining clients  deadline
+Raft leaders moved
+```

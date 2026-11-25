@@ -1,17 +1,101 @@
 # NACK Stream CRD
-# Declaratively manages the ORDERS JetStream message stream on NATS
+# Reference schema from: kubectl explain stream.spec --recursive (jetstream.nats.io/v1beta2)
+# Active settings for this demo are uncommented; optional settings remain
+# commented for reference.
 apiVersion: jetstream.nats.io/v1beta2
 kind: Stream
 metadata:
   name: orders-stream
 spec:
+  # Core stream identity, subjects, storage (file | memory), and replication
   name: ORDERS
+  # description: ""
+  # metadata: {}
   subjects:
     - "orders.*"
   storage: file
   replicas: 3
+  # compression: none
+  # persistMode: ""
+  # jsDomain: ""
+  # noAck: false
+  # placement:
+  #   cluster: ""
+  #   tags: []
+
+  # Retention (limits | interest | workqueue), discard (old | new), and quotas
   retention: limits
   maxAge: 72h
   maxMsgs: 10000
   discard: old
+  # maxBytes: -1
+  # maxConsumers: -1
+  # maxMsgSize: -1
+  # maxMsgsPerSubject: -1
+  # discardPerSubject: false
+  # duplicateWindow: "2m"
+  # firstSequence: 1
+  # consumerLimits:
+  #   inactiveThreshold: ""
+  #   maxAckPending: 0
+
+  # Message permissions, mutation guards, and NACK reconciliation locks
+  # allowDirect: false
+  # allowRollup: false
+  # allowMsgTtl: false
+  # allowMsgCounter: false
+  # allowMsgSchedules: false
+  # allowBatched: false
+  # allowAtomicPublish: false
+  # denyDelete: false
+  # denyPurge: false
+  # sealed: false
+  # preventDelete: false
+  # preventUpdate: false
+  # subjectDeleteMarkerTtl: ""
+
+  # Subject transforms, republishing, mirroring, and sourcing
+  # subjectTransform:
+  #   source: ""
+  #   dest: ""
+  # republish:
+  #   source: ""
+  #   destination: ""
+  # mirrorDirect: false
+  # mirror:
+  #   name: ""
+  #   optStartSeq: 0
+  #   optStartTime: ""
+  #   filterSubject: ""
+  #   externalApiPrefix: ""
+  #   externalDeliverPrefix: ""
+  #   consumer:
+  #     name: ""
+  #     deliverSubject: ""
+  #   subjectTransforms:
+  #     - source: ""
+  #       dest: ""
+  # sources:
+  #   - name: ""
+  #     optStartSeq: 0
+  #     optStartTime: ""
+  #     filterSubject: ""
+  #     externalApiPrefix: ""
+  #     externalDeliverPrefix: ""
+  #     consumer:
+  #       name: ""
+  #       deliverSubject: ""
+  #     subjectTransforms:
+  #       - source: ""
+  #         dest: ""
+
+  # Account binding (active) or per-stream connection overrides
   account: ecommerce-account
+  # servers: []
+  # creds: ""
+  # nkey: ""
+  # tls:
+  #   clientCert: ""
+  #   clientKey: ""
+  #   rootCas: []
+  # tlsFirst: false
