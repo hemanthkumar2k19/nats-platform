@@ -125,16 +125,3 @@ https://docs.nats.io/reference/config/
 | **Raft / Cluster** | `jetstream.store_dir` | Cannot change path on active JetStream; fails reload |
 | **Raft / Cluster** | `jetstream.domain` | Domain identity cannot be changed dynamically |
 | **Security** | `authorization.auth_callout` | Enabling or modifying callout service requires restart |
-
-
-# Pipeline
-
-## Trigger
-
-## Actions
-
-## Provisioning
-
-## Done
-
-

@@ -1,12 +1,61 @@
-# Tenant
+# Tenant Onboarding
 
-## 1. Tenant YAML - Application Team
+## 1. Declarative Inputs
+
+### 1.1 Platform YAML (`platform.yaml` - Platform Team Owned)
+
+Single source of truth for cluster bootstrap, NACK control-plane defaults, Secret rotation behavior, and hard policy ceilings. App Teams never edit or understand this file.
+
 ```yaml
 apiVersion: platform.internal/v1alpha1
-kind: NatsTenant
+kind: NatsPlatform
+metadata:
+  name: local-poc
+
+cluster:
+  operatorName: LOCAL_POC
+  externalUrl: nats://127.0.0.1:4222                      # Used by nsc push -A / -P
+  internalUrl: nats://nats.default.svc.cluster.local:4222  # Injected into NACK Account CRDs
+  systemAccount:
+    name: SYS
+    adminUsers:
+      - name: platform-admin
+        expiry: 90d
+
+nackProvisioning:
+  roleName: nack-provisioner
+  allowPub: ["$JS.API.>"]
+  allowSub: ["_INBOX.>"]
+  denyPub: ["$SYS.>"]
+  userPrefix: nack-                                        # -> nack-ecommerce
+  secretSuffix: -creds                                     # -> nack-ecommerce-creds
+  accountSuffix: -account                                  # -> ecommerce-account
+  expiry: 90d
+  consumerPreventDelete: false
+  secretReloader: true                                     # Restarts pods/NACK when .creds Secrets rotate
+
+policyGuardrails:                                          # Consumed by Validation & Governance
+  maxUserExpiry: 90d
+  rotateBeforeDays: 10
+  requireExplicitMaxBytes: true
+  forbiddenSubjects: [">", "$SYS.>"]
+  immutableFields: ["metadata.name", "metadata.namespace", "account.name"]
+  maxTenantQuotas:
+    conns: 500
+    jsDisk: 10g
+    jsMemory: 2g
+    jsStreams: 50
+    jsConsumers: 200
+```
+
+### 1.2 Tenant YAML (`tenant.yaml` - Application Team Requests)
+
+Single, minimal contract for the App Team. Contains zero K8s Deployment names, zero NATS URLs, and zero Operator/`SYS` concepts.
+
+```yaml
 metadata:
   name: ecommerce
-  namespace: ecommerce            # Target K8s namespace for Secrets and CRDs
+  namespace: ecommerce            # Target app environment / namespace
 
 account:
   name: ECOMMERCE
@@ -42,7 +91,9 @@ jetstream:
       retention: limits
       maxAge: 72h
       maxMsgs: 10000
+      maxBytes: 268435456          # 256Mi x 3 replicas = 768Mi (<= 1Gi jsDisk)
       discard: old
+      preventDelete: true
   consumers:
     - name: order-processor
       stream: ORDERS
@@ -53,52 +104,84 @@ jetstream:
       filterSubject: "orders.created"
 ```
 
-## 2. Validate and Parse
+---
 
-```text
-Create/Update: 1. Tenant YAML (PR) -> [2.1 Policy Gate] -> Merge -> [2.2 NSC Track] -> [2.3 NACK Track] -> 3. Live Systems
-Tenant Delete: 1. Remove YAML (PR) -> [2.1 Policy Gate] -> Merge -> [2.3 Prune CRDs] -> [2.2 Prune Account/Secrets]
+## 2. Pipelines
+
+### 2.1 Platform Pipeline (`platform.yaml` - Cluster-Wide)
+
+```mermaid
+flowchart LR
+    PlatIn["Platform PR edits platform.yaml"] --> PlatGate["Validate Config & Diff"] --> PlatMerge{"PR Merged"}
+    PlatMerge -->|"Day-0 Bootstrap"| BootExec["nsc Operator + SYS + nats-jwt-values.yaml -> Helm NATS & NACK"]
+    PlatMerge -->|"Day-2 Guardrails Only"| PolicyUpd["Publish Policy Ceilings & Track Defaults"]
+    PlatMerge -->|"Day-2 NACK / URL / SYS"| ReSync["Push SYS Claims or Re-Render Tenant Bindings"]
 ```
 
-### 2.1 Validation using Policy Engine
+### 2.2 Tenant Pipeline (`tenant.yaml` Only)
 
-| Aspect | Details |
-|---|---|
-| **Responsibility** | - Pre-merge PR gate (offline)<br>- Schema + units (`1g`, `72h`) + `consumer.stream` ref check<br>- Subject isolation (`orders.*` only; block `>`, `$SYS.>`)<br>- Quota math (`sum(maxBytes * replicas) <= jsDisk`, stream/consumer counts)<br>- Enforce max `expiry` + `git diff` guard (Platform approval on `quotas`/`exports`/`imports`/`Account`/`Stream` delete; block `Role` delete while referenced by active `auth.users`) |
-| **Tools Needed** | - Schema: `cue` / `kubeconform` / `yq`<br>- Policy: `OPA` / `conftest`<br>- CI Runner: GitHub Actions / GitLab CI |
-| **NATS Connection?** | **No** (static validation against `tenant.yaml`, `git diff`, and policies) |
-| **Permissions** | None (Git PR / CI check only) |
+#### Flow 1: New Tenant (`Tenancy & Auth -> JetStream Provisioning`)
+```mermaid
+flowchart LR
+    In1["New tenant.yaml PR"] --> Gate1["Validation Gate (Full Check vs Platform Ceilings)"] --> Rev1["Platform Review"] --> M1{"Merged"}
+    M1 --> Nsc1["Tenancy & Auth (Account JWT + .creds Secrets)"]
+    Nsc1 -->|"Account & Secrets Ready"| Nack1["JetStream Provisioning (Account -> Stream -> Consumer CRDs)"]
+    Nack1 --> Live1["Live NATS + App Pods"]
+```
 
-### 2.2 NSC Track - YAML to NSC Scripts
+#### Flow 2: Auth & Account Change (`Tenancy & Auth` Only)
+```mermaid
+flowchart LR
+    In2["PR edits account / auth"] --> Gate2["Validation Gate (Quotas vs Streams, Role Refs)"] --> Rev2["Platform Review"] --> M2{"Merged"}
+    M2 --> Diff2["Load Keystore + Idempotent Diff"]
+    Diff2 -->|"push -A ($SYS)"| Res2["NATS Account Resolver"]
+    Diff2 -->|"Mint .creds + Label tenant"| Sec2["K8s Secrets + Reloader"]
+    Sec2 -->|"Rollout Ready"| Revoke2["Revoke Old / Removed User"]
+```
 
-| Aspect | Details |
-|---|---|
-| **Responsibility** | - Post-merge job; loads persisted encrypted `nsc` keystore<br>- Idempotent diff on `account`, `auth.roles`, `auth.users` + `nack-provisioner`<br>- Create/edit + prune (`--rm-sk` on removed roles, `revocations add-user` + delete Secret on removed users, `nsc delete account` + `nsc push -P` via `allow_delete: true` on removed tenant)<br>- Runs `nsc validate` + `nsc push -A` (or `-P`)<br>- Writes `.creds` directly to K8s `Secret` / Secrets Manager (never Git) |
-| **Tools Needed** | - CLIs: `nsc`, `kubectl` (or Secrets Manager / `ExternalSecrets`)<br>- Parser/Diff: `bash` + `yq`/`jq` (or `python`/`go`)<br>- Keystore: Vault / KMS-encrypted bucket / `SOPS` |
-| **NATS Connection?** | **Yes** - `nsc push -A` / `-P` only (Live Resolver `/data/resolver`)<br>*(Signing and `.creds` generation run offline in CI)* |
-| **Permissions** | - **NATS:** `SYS` (`sys.creds`) on `$SYS.REQ.CLAIMS.UPDATE` / `CLAIMS.DELETE` + `_INBOX.>` *(no `$JS.API.>`, no `orders.>`)*<br>- **Keys:** `SO...` / `SA...` seeds fetched in CI from Vault/KMS<br>- **K8s RBAC:** `secrets` (`create`, `get`, `patch`, `update`, `delete`) in `metadata.namespace` |
+#### Flow 3: JetStream Change (`JetStream Provisioning` Only - Keystore Untouched)
+```mermaid
+flowchart LR
+    In3["PR edits jetstream"] --> Gate3["Validation Gate (maxBytes, Prefix, ACL Cover, Immutables)"] --> Rev3["Platform Review"] --> M3{"Merged"}
+    M3 --> Render3["Render CRDs (Stream -> Consumer)"]
+    Render3 -->|"Argo CD (prune: true)"| Sync3["Apply & Prune in Namespace"]
+    Sync3 -->|"Wait Stream Ready"| Nack3["NACK Controller ($JS.API.>)"]
+    Nack3 --> JS3["NATS JetStream"]
+```
 
-### 2.3 NACK Track - Tenant YAML to NACK CRDs
+*Note on Combined Edits & Offboarding:* If a single PR modifies **both** `auth` and `jetstream`, it runs **Flow 2 (`Tenancy & Auth`) -> Flow 3 (`JetStream Provisioning`)**. When deleting an entire `tenant.yaml` (**Tenant Offboarding**), execution reverses to **JetStream Prune (`JetStream Provisioning`) -> Account & Secret Prune (`Tenancy & Auth`, `nsc push -P`)**.
 
-| Aspect | Details |
-|---|---|
-| **Responsibility** | - Runs after `2.2` on create/update; runs **before** `2.2` on full tenant deletion<br>- Renders ordered `jetstream.nats.io/v1beta2` CRDs (`Account` -> `Stream` -> `Consumer`) with 1-to-1 `metadata.name` and `preventDelete: false` on Consumers<br>- Syncs and prunes manifests in `metadata.namespace` |
-| **Tools Needed** | - Render: `Helm` / `Kustomize` / `yq` / `python`<br>- Sync + Prune: `Argo CD (prune: true)` / `Flux (prune: true)` / `kubectl apply --prune -l tenant=<name>`<br>- Runtime: In-cluster **NACK** (`nats/nack`, `--control-loop`) |
-| **NATS Connection?** | - **Renderer / GitOps:** **No** (YAML gen + K8s API apply/prune)<br>- **NACK Runtime:** **Yes** (connects via `nack-ecommerce-creds` in `Account` CRD) |
-| **Permissions** | - **NATS (NACK):** `ECOMMERCE` via `nack-provisioner` (`allow-pub: "$JS.API.>"`, `allow-sub: "_INBOX.>"`, `deny-pub: "$SYS.>"`) *(no `$SYS`, no app data)*<br>- **K8s RBAC:** Read/write/delete `accounts`, `streams`, `consumers` (`jetstream.nats.io`) in `metadata.namespace` |
+### 2.3 Pipeline Actions
 
-## 3. Requirement for current systems
+| Step | Operation | Capability Needed | Recommended Tool | NATS Connection? | Stage (CI / CD) |
+|---|---|---|---|---|---|
+| **PR Raised** | App Team (tenant config) or Platform Team (platform config) opens a PR. | Versioned Git PR workflow & diff history | GitHub | No | CI (Trigger) |
+| **Schema & Units Check** | Validate tenant YAML syntax, types, units, and consumer-to-stream references. | Offline PR runner (no secrets, no cluster access) | Bash + yq | No | CI |
+| **Policy & Diff Guard** | Enforce platform ceilings, quota math, role subject coverage, immutables, and delete checks. | Offline PR runner with git diff (PR vs main) | OPA (Conftest) | No | CI |
+| **Human Review & Merge** | Mandatory Platform Team approval before merging PR to main. | Protected branches & CODEOWNERS enforcement | GitHub (CODEOWNERS) | No | CI (Merge Gate) |
+| **Post-Merge Diff Routing** | Route by change type: New Tenant (Auth then JetStream), Auth-only, JetStream-only, or Delete (JetStream then Auth). | Post-merge CI orchestrator with diff routing | GitHub Actions | No | CD (Router) |
+| **Load Encrypted Store** | Unlock and load persisted nsc keystore into transient runner memory. | Encrypted secrets backend, OIDC auth, mutex lock | Vault | No | CD |
+| **Diff Auth & ACL State** | Compare tenant config against nsc JSON and git diff to build idempotent add/edit/--rm/revoke plan. | Offline YAML/JSON diffing | Bash + yq/jq | No | CD |
+| **Sign, Mint & Push Claims** | Apply nsc edits, mint .creds, and push signed Account JWTs and revocations live to NATS. | Offline NKey signing & VPC reachability to NATS :4222 (SYS claims) | nsc CLI | Yes (SYS claims) | CD |
+| **Sync / Prune Secrets** | Create or update credential Secrets, wait for pod rollout before revoking old user, or delete removed Secrets. | K8s API access (Secrets CRUD, Pod status in tenant ns) | kubectl | No | CD |
+| **Render JetStream CRDs** | Render ordered Account, Stream, and Consumer CRDs from tenant config (no keystore access). | Stateless YAML templating with list iteration | Helm | No | CD |
+| **Apply / Prune CRDs** | Sync CRDs in dependency order and prune removed resources (protecting Streams with preventDelete). | In-cluster GitOps RBAC (JetStream CRD CRUD) | Argo CD | No | CD |
+| **Reconcile JetStream** | Reconcile Streams and Consumers on NATS continuously via control-loop. | K8s CRD watch + NATS :4222 (tenant $JS.API.> only) | NACK | Yes (Tenant JS API) | CD / Runtime |
+| **Runtime Pub/Sub & Reload** | Mount credential Secrets, auto-roll pods on rotation, and pub/sub within quotas and ACLs. | Secret-watch pod trigger + K8s NetworkPolicy (:4222 only) | App Pods + Reloader | Yes (App subjects) | Runtime |
 
-### 3.1 NSC
+---
 
-Generated from `account` + `auth` (`tenant.yaml`) across Bootstrap and Runtime lifecycles:
+## 3. Generated Outputs (Current Systems)
 
-#### 1. Bootstrap (One-Time, Pre-Helm - Platform Team)
+### 3.1 Platform Bootstrap Outputs (`platform.yaml` -> `nsc` + Helm)
+
+Executed once by Platform Pipeline on Day-0 (not part of Tenant runs):
 ```bash
+# Driven by platform.yaml -> cluster.*
 nsc add operator --name LOCAL_POC --sys
 nsc edit operator --account-jwt-server-url nats://127.0.0.1:4222
 
-nsc add user --account SYS --name platform-admin
+nsc add user --account SYS --name platform-admin --expiry 90d
 nsc generate creds -a SYS -n platform-admin > platform-admin.creds
 
 OP_JWT=$(nsc describe operator --raw)
@@ -115,52 +198,58 @@ EOF
 # Followed by: helm upgrade --install nats nats/nats -f nats-values.yaml -f nats-jwt-values.yaml
 ```
 
-#### 2. Runtime - Tenant Onboarding (Per `tenant.yaml` Account + Roles)
+### 3.2 Tenancy & Auth Outputs (`platform.yaml` + `tenant.yaml` -> `nsc` + Secrets)
+
+#### 1. Tenant Onboarding (`Account` + Scoped Roles)
 ```bash
-# Create account & apply quotas (account.name + account.quotas)
+# Account & quotas from tenant.yaml -> account.*
 nsc add account --name ECOMMERCE
 nsc edit account ECOMMERCE \
   --conns 100 --subscriptions 1000 --payload 1048576 \
   --js-disk-storage 1g --js-mem-storage 256m --js-streams 10 --js-consumer 50
 
-# Generate signing keys & scope roles (auth.roles + Platform-injected NACK control role)
+# App role from tenant.yaml -> auth.roles[]
 nsc edit account ECOMMERCE --sk generate
 export ECOM_APP_SK="<GENERATED_APP_A_PUBKEY>"
 nsc edit signing-key --account ECOMMERCE --sk "$ECOM_APP_SK" --role orders-service \
   --allow-pub "orders.>" --allow-sub "orders.>" --allow-sub "_INBOX.>" --deny-pub '$SYS.>'
 
+# NACK control role from platform.yaml -> nackProvisioning.*
 nsc edit account ECOMMERCE --sk generate
 export ECOM_NACK_SK="<GENERATED_NACK_A_PUBKEY>"
 nsc edit signing-key --account ECOMMERCE --sk "$ECOM_NACK_SK" --role nack-provisioner \
   --allow-pub '$JS.API.>' --allow-sub "_INBOX.>" --deny-pub '$SYS.>'
 
-# Validate & push Account JWT to Live Resolver (/data/resolver)
 nsc validate --all-accounts
 nsc push -A
 ```
 
-#### 3. Runtime - Client Onboarding (Per `auth.users` - No `nsc push` Needed)
+#### 2. Client Onboarding (`auth.users[]` + Platform NACK User -> K8s Secrets)
 ```bash
-# App workload user (uses orders-service role)
+# App workload user (tenant.yaml -> auth.users[])
 nsc add user --account ECOMMERCE --name orders-client -K "$ECOM_APP_SK" --expiry 30d
 nsc generate creds -a ECOMMERCE -n orders-client > orders-client.creds
 kubectl create secret generic orders-client-creds -n ecommerce \
-  --from-file=orders-client.creds=orders-client.creds
+  --from-file=orders-client.creds=orders-client.creds --dry-run=client -o yaml \
+  | kubectl label --local -f - tenant=ecommerce -o yaml | kubectl apply -f -
 
-# NACK provisioner user (uses nack-provisioner role for 3.2 CRDs)
+# NACK provisioner user (platform.yaml -> nackProvisioning.* + metadata.name)
 nsc add user --account ECOMMERCE --name nack-ecommerce -K "$ECOM_NACK_SK" --expiry 90d
 nsc generate creds -a ECOMMERCE -n nack-ecommerce > nack-ecommerce.creds
 kubectl create secret generic nack-ecommerce-creds -n ecommerce \
-  --from-file=nack-ecommerce.creds=nack-ecommerce.creds
+  --from-file=nack-ecommerce.creds=nack-ecommerce.creds --dry-run=client -o yaml \
+  | kubectl label --local -f - tenant=ecommerce -o yaml | kubectl apply -f -
 ```
 
-Resulting Kubernetes `Secret` shape (for `orders-client-creds` and `nack-ecommerce-creds`):
+Resulting Kubernetes `Secret` shape:
 ```yaml
 apiVersion: v1
 kind: Secret
 metadata:
   name: orders-client-creds
   namespace: ecommerce
+  labels:
+    tenant: ecommerce
 type: Opaque
 stringData:
   orders-client.creds: |
@@ -172,36 +261,41 @@ stringData:
     ------END USER NKEY SEED------
 ```
 
-#### 4. Runtime - Change Request (Quotas, ACLs, Rotation, Revocation)
+#### 3. Day-2 Change Requests (`Tenancy & Auth`)
 ```bash
-# A. Quota or role ACL update -> edit & push live (zero NATS restart)
+# A. Quota or role ACL update -> edit & push live (--rm removes dropped subjects)
 nsc edit account ECOMMERCE --js-disk-storage 2g
 nsc edit signing-key --account ECOMMERCE --sk "$ECOM_APP_SK" --role orders-service \
-  --allow-pub "orders.>" --allow-pub "returns.>"
+  --allow-pub "returns.>"
+# To drop a subject: nsc edit signing-key --account ECOMMERCE --sk "$ECOM_APP_SK" --role orders-service --rm "returns.>"
 nsc validate --all-accounts && nsc push -A
 
-# B. Credential rotation -> mint fresh creds & update K8s Secret in place
-nsc add user --account ECOMMERCE --name orders-client-v2 -K "$ECOM_APP_SK" --expiry 30d
-nsc generate creds -a ECOMMERCE -n orders-client-v2 > orders-client.creds
+# B. Credential rotation -> mint epoch user, update Secret (keep key orders-client.creds),
+#    Reloader triggers pod restarts; wait pods Ready using Secret, THEN revoke old user
+nsc add user --account ECOMMERCE --name orders-client-20261126 -K "$ECOM_APP_SK" --expiry 30d
+nsc generate creds -a ECOMMERCE -n orders-client-20261126 > orders-client.creds
 kubectl create secret generic orders-client-creds -n ecommerce \
   --from-file=orders-client.creds=orders-client.creds --dry-run=client -o yaml | kubectl apply -f -
+# Wait for Secret-reloader rollout of affected pods -> then revoke previous active user:
+# nsc revocations add-user --account ECOMMERCE --name orders-client && nsc push -A
 
-# C. User removal / compromise -> revoke old user immediately in Resolver
+# C. User removal / compromise -> revoke immediately in Resolver + delete K8s Secret
 nsc revocations add-user --account ECOMMERCE --name orders-client
 nsc push -A
+kubectl delete secret orders-client-creds -n ecommerce --ignore-not-found
 ```
 
-### 3.2 NACK
-
-Generated from `metadata.namespace`, `account.name`, and `jetstream` (`tenant.yaml`) + the K8s `.creds` `Secret` from 3.1:
+### 3.3 JetStream Provisioning Outputs (`platform.yaml` + `tenant.yaml` -> Helm / Argo CD / NACK)
 
 ```yaml
-# 1. Account CRD (binding to nack-ecommerce-creds Secret from 3.1)
+# 1. Account CRD (platform.yaml internalUrl + nackProvisioning; tenant.yaml metadata + account.name)
 apiVersion: jetstream.nats.io/v1beta2
 kind: Account
 metadata:
   name: ecommerce-account
   namespace: ecommerce
+  labels:
+    tenant: ecommerce
 spec:
   name: ECOMMERCE
   servers:
@@ -211,12 +305,14 @@ spec:
       name: nack-ecommerce-creds
     file: nack-ecommerce.creds
 ---
-# 2. Stream CRD (from jetstream.streams[0])
+# 2. Stream CRD (tenant.yaml -> jetstream.streams[0])
 apiVersion: jetstream.nats.io/v1beta2
 kind: Stream
 metadata:
   name: orders-stream
   namespace: ecommerce
+  labels:
+    tenant: ecommerce
 spec:
   name: ORDERS
   subjects:
@@ -226,15 +322,19 @@ spec:
   retention: limits
   maxAge: 72h
   maxMsgs: 10000
+  maxBytes: 268435456
   discard: old
+  preventDelete: true
   account: ecommerce-account
 ---
-# 3. Consumer CRD (from jetstream.consumers[0])
+# 3. Consumer CRD (tenant.yaml -> jetstream.consumers[0] + platform.yaml consumerPreventDelete)
 apiVersion: jetstream.nats.io/v1beta2
 kind: Consumer
 metadata:
   name: order-processor
   namespace: ecommerce
+  labels:
+    tenant: ecommerce
 spec:
   streamName: ORDERS
   durableName: order-processor
@@ -243,6 +343,7 @@ spec:
   ackWait: 30s
   maxDeliver: 5
   filterSubject: "orders.created"
+  preventDelete: false
   account: ecommerce-account
 ```
 
@@ -254,19 +355,18 @@ kubectl wait --for=condition=Ready stream/orders-stream -n ecommerce --timeout=6
 kubectl apply -f 04-consumer.yaml
 ```
 
-## 4. Known Failure Modes & Guardrails
+---
 
-| Failure Mode | Guardrail / Fix |
+## 4. Edge Cases & Guardrails
+
+| Edge Case | Impact & Guardrail |
 |---|---|
-| **Concurrent `2.2` runs overwrite `nsc` keystore** | Enforce single-writer CI concurrency lock (`mutex` on keystore) or shard keystores per account. |
-| **Non-idempotent `nsc` retry after partial failure** | Check state first (`create-if-missing`, `edit-if-exists`, lookup SK by `--role`). |
-| **Deleting/renaming Signing Key breaks live clients** | Keep old + new SKs active during an overlap window until pods roll over to new `.creds`. |
-| **Renaming `account.name` orphans JetStream `/data`** | Treat `account.name` as immutable in `2.1` Policy Engine (`A...` key maps on-disk JS dir). |
-| **Missing namespace or NACK watching single namespace** | Pre-create `metadata.namespace`; run NACK cluster-wide (`namespaced: false`). |
-| **Immutable Stream/Consumer edits fail silently in NACK** | Block immutable field changes in `2.1` Policy Engine; gate CD on `kubectl wait --for=condition=Ready`. |
-| **Omitted `maxBytes` bypasses `2.1` disk quota math** | Require explicit `maxBytes` on all multi-tenant Streams in `2.1` Policy Engine. |
-| **Accidental Stream block removal wipes live messages** | Set `preventDelete: true` on critical Streams; require Platform approval for Stream deletion. |
-| **Expired `30d`/`90d` `.creds` cached in running pods/NACK** | Rotate `.creds` ahead of expiry (e.g., day 20/30) and trigger pod/NACK reload on Secret change. |
-| **Ad-hoc `nsc` CLI edits drift from `tenant.yaml`** | Restrict `SO...`/`SA...` seeds to CI only, or schedule periodic `2.2` reconciliation. |
-| **Plain `kubectl apply` or `durableName` edit leaks old Consumer** | Enforce GitOps `prune: true` (`--prune -l`), 1-to-1 `metadata.name`, and `preventDelete: false` on Consumers. |
-| **Deleting Account before NACK finalizers leaves orphaned JS** | Run reverse order (`2.3 Prune CRDs -> 2.2 nsc delete account + nsc push -P + delete Secrets`) on full tenant removal. |
+| **Concurrent `Tenancy & Auth` runs** | - *Impact:* Simultaneous tenant PRs overwrite each other's newly minted keys in the `nsc` keystore snapshot.<br>- *Guardrail:* Enforce a single-writer CI `mutex` lock on the keystore or shard keystores per account. |
+| **Partial `Tenancy & Auth` failure or stale ACLs/Secrets** | - *Impact:* Retries hit imperative `nsc add` errors, `--allow-*` leaves removed subjects behind, and renamed `k8sSecret`s orphan old Secrets.<br>- *Guardrail:* Run idempotent state checks before add/edit, diff removals with `--rm`, and prune Secrets by `tenant=<name>` label. |
+| **Mid-flight Signing Key or `.creds` rotation** | - *Impact:* Deleting an SK (`--rm-sk`) or revoking the old user before pods/NACK reload the new Secret causes immediate `Authorization Violation`.<br>- *Guardrail:* Keep overlapping SKs and enforce `mint epoch user -> update Secret -> wait Reloader rollout -> revoke old user`. |
+| **Cross-section mismatch on single-section PR** | - *Impact:* Auth-only quota shrink (`jsDisk`) breaks existing Streams; JetStream-only new Stream subjects lack `auth.roles` permissions.<br>- *Guardrail:* Cross-validate the full `tenant.yaml` against `platform.yaml` ceilings on every PR and check live `nats account info` usage before shrinking quotas. |
+| **Mutating immutable identity or JetStream fields** | - *Impact:* Renaming `metadata.name`/`namespace` or `account.name` orphans Secrets/CRDs or `/data/<AccountID>`; editing `Stream.storage` or `Consumer.filterSubject` stalls NACK in `Errored`.<br>- *Guardrail:* Block immutable edits (per `platform.yaml.policyGuardrails.immutableFields`) and gate CD on `kubectl wait --for=condition=Ready`. |
+| **Deletion / rename leaks or wipes NATS state** | - *Impact:* Removing a Stream wipes data; plain `kubectl apply` or in-place `durableName` edits leak Consumers; deleting Account before CRDs traps finalizers.<br>- *Guardrail:* Set `preventDelete: true` on Streams + Platform review, GitOps `prune: true` (`tenant=<name>`) + 1-to-1 `metadata.name` + `preventDelete: false` on Consumers, and reverse order (`JetStream Prune -> Account & Secrets Prune`) on offboarding. |
+| **Long-lived pod / NACK `.creds` expiry** | - *Impact:* Workloads cache `.creds` in memory past `expiry` (`30d`/`90d`) and fail unexpectedly on reconnect.<br>- *Guardrail:* Auto-rotate Secrets ahead of expiry (`platform.yaml.policyGuardrails.rotateBeforeDays`) with `secretReloader: true` restarting affected pods/NACK. |
+| **`platform.yaml` NACK/URL change skews live tenants** | - *Impact:* Changing `internalUrl` or `nackProvisioning` in `platform.yaml` leaves existing tenants on old rendered bindings until re-synced.<br>- *Guardrail:* Platform pipeline fans out re-render/sync across all `tenants/*/tenant.yaml` when `nackProvisioning` or `internalUrl` changes. |
+| **Out-of-band `nsc` or SDK drift outside Git** | - *Impact:* NACK does not heal manual `nsc` edits and never sweeps SDK-created Consumers.<br>- *Guardrail:* Restrict `SO...`/`SA...` seeds to CI, keep `$JS.API.>` off app roles, and run periodic drift audits. |
