@@ -125,3 +125,16 @@ https://docs.nats.io/reference/config/
 | **Raft / Cluster** | `jetstream.store_dir` | Cannot change path on active JetStream; fails reload |
 | **Raft / Cluster** | `jetstream.domain` | Domain identity cannot be changed dynamically |
 | **Security** | `authorization.auth_callout` | Enabling or modifying callout service requires restart |
+
+
+## Horizontal Scaling of NATS Cluster
+
+### Managed K8s Platforms - GKE, EKS and OCP
+
+**Scaling Up**
+* Planned odd-count scaling only: ensure Node Autoscaler or multi-AZ worker pools can add nodes across every availability zone matching pod anti-affinity or topology spread rules.
+* Increase NATS cluster replicas via Helm so new pods join the route mesh, enter the JetStream Meta Raft group, and attach zonal network storage; optionally adjust stream replication or placement tags.
+
+**Scaling Down**
+* Never use reactive HPA on NATS brokers; keep PodDisruptionBudget, Lame Duck Mode, and zonal network storage enabled so Node Autoscaler drains never break quorum or drop clients.
+* For permanent broker shrink, evacuate stream replicas off retiring pods while live, lower cluster replicas via Helm so Lame Duck drains traffic and transfers leadership, then remove dead peers from JetStream metadata and clean up leftover PVCs.

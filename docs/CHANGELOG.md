@@ -73,3 +73,4 @@
 | 2026-11-26 | docs | Replaced CUE with Bash + yq in docs/tenant.md | Switched Schema & Units Check tool in Section 2.3 to pre-installed Bash + yq |
 | 2026-11-26 | docs | Dropped Terraform from docs/tenant.md Section 2.3 | Replaced Terraform (natsjwt/nsc) with official nsc CLI + Bash + yq/jq for auth state diffing, signing, and live pushes |
 | 2026-11-26 | docs | Added Stage (CI / CD) column to Section 2.3 in docs/tenant.md | Classified every pipeline action cleanly across Pre-Merge CI, Post-Merge CD, and Runtime |
+| 2026-11-26 | docs | Added compact Horizontal Scaling of NATS Cluster notes for GKE, EKS, and OCP in docs/solution.md | Scoped Scaling Up/Down strictly to NATS brokers (multi-AZ Node Autoscaler headroom, Helm replicas, PDB/LDM/zonal storage guardrails, evacuate + peer-remove + PVC cleanup) |
