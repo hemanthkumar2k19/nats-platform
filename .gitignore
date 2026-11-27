@@ -51,7 +51,5 @@ fix.md
 # Logs
 logs.txt
 
-# Local decentralized auth generated secrets & overrides
-*.creds
-deploy/k8s/creds/
-deploy/k8s/nats-jwt-values.yaml
+# Local Kubernetes auth secrets copied from *.example
+deploy/k8s/samples/02-user-secret.yaml

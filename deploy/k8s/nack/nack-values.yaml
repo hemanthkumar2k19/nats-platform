@@ -17,9 +17,10 @@ jetstream:
   #   registry: docker.io
 
   # NATS connection settings
-  # Authenticates using the scoped ECOMMERCE user .creds Secret
+  # Leave url empty so NACK runs with -crd-connect and reads credentials from
+  # the Account CRD (deploy/k8s/samples/01-account.yaml -> orders-client-auth).
   nats:
-    url: "nats://nats:4222"
+    url: ""
 
     # The nkey file to load in to connect to the NATS Server.
     # nkey:
@@ -28,10 +29,10 @@ jetstream:
     #     key: sys.nkey
 
     # The credentials file to load in to connect to the NATS Server.
-    credentials:
-      secret:
-        name: orders-client-creds
-        key: orders-client.creds
+    # credentials:
+    #   secret:
+    #     name: orders-client-creds
+    #     key: orders-client.creds
 
   # TLS (enabled must be true and secretName specified to use)
   # tls:

@@ -11,28 +11,29 @@ spec:
   servers:
     - nats://nats:4222
 
-  # User .creds Secret authentication (active for Operator/JWT mode)
-  creds:
+  # Username/password authentication via Kubernetes Secret.
+  # Note: user and password values are Secret data keys, not literal values.
+  user:
+    user: user
+    password: password
     secret:
-      name: orders-client-creds
-    file: orders-client.creds
+      name: orders-client-auth
 
-  # NKey seed authentication (alternative to creds)
+  # User .creds Secret authentication (alternative for Operator/JWT mode)
+  # creds:
+  #   secret:
+  #     name: orders-client-creds
+  #   file: orders-client.creds
+
+  # NKey seed authentication (alternative)
   # nkey:
   #   seed: ""
   #   secret:
   #     name: ""
 
-  # Token authentication (alternative to creds)
+  # Token authentication (alternative)
   # token:
   #   token: ""
-  #   secret:
-  #     name: ""
-
-  # Username/password authentication (alternative to creds)
-  # user:
-  #   user: ""
-  #   password: ""
   #   secret:
   #     name: ""
 

@@ -106,51 +106,73 @@ config:
   #   enabled: false
   #   port: 65432
 
-  resolver:
-    enabled: true
-    dir: /data/resolver
-    pvc:
-      enabled: true
-      size: 1Gi
-      storageClassName: "standard"
-    merge:
-      type: full
-      interval: 2m
-      timeout: 1.9s
-      allow_delete: true
-
   # Lame Duck Mode: gracefully drain clients before pod termination
   lameDuckGracePeriod: 10s
   lameDuckDuration: 30s
 
   # serverNamePrefix: ""
 
-  # Operator mode JWT settings (operator, system_account, resolver_preload) are
-  # supplied via the gitignored deploy/k8s/nats-jwt-values.yaml override generated
-  # by nsc in README.md. Do not add static config.merge.accounts when operator
-  # mode is active.
-  # merge: {}
+  # Static nats.conf accounts (Username/Password AuthN and AuthZ).
+  # Passwords are injected from K8s Secret nats-auth-secret via container.env
+  # and left unquoted with << $VAR >> so nats-server expands them at startup.
+  merge:
+    system_account: $SYS
+    accounts:
+      $SYS:
+        users:
+          - user: platform-admin
+            password: << $NATS_SYS_PASSWORD >>
+      ECOMMERCE:
+        jetstream: enabled
+        users:
+          - user: orders-client
+            password: << $NATS_ORDERS_PASSWORD >>
+            permissions:
+              publish:
+                allow:
+                  - "orders.>"
+                  - "$JS.API.>"
+                  - "$JS.ACK.>"
+                  - "_INBOX.>"
+              subscribe:
+                allow:
+                  - "orders.>"
+                  - "$JS.API.>"
+                  - "$JS.ACK.>"
+                  - "_INBOX.>"
   # patch: []
 
 # ------------------------------------------------------------------------------
 # StatefulSet -> Pod Template -> Containers
 # ------------------------------------------------------------------------------
-# container:
-#   image:
-#     repository: nats
-#     tag: 2.15.3-alpine
-#     pullPolicy:
-#     registry:
-#     digest:
-#     fullImageName:
-#   ports: {}
-#   env: {}
-#   startupProbe: {}
-#   readinessProbe: {}
-#   livenessProbe: {}
-#   merge: {}
-#   patch: []
-#   resources: {}
+container:
+  # image:
+  #   repository: nats
+  #   tag: 2.15.3-alpine
+  #   pullPolicy:
+  #   registry:
+  #   digest:
+  #   fullImageName:
+  # ports: {}
+  # Passwords are sourced from K8s Secret nats-auth-secret rather than stored
+  # plaintext in Helm values or the rendered nats-config ConfigMap.
+  env:
+    NATS_SYS_PASSWORD:
+      valueFrom:
+        secretKeyRef:
+          name: nats-auth-secret
+          key: sys-password
+    NATS_ORDERS_PASSWORD:
+      valueFrom:
+        secretKeyRef:
+          name: nats-auth-secret
+          key: orders-password
+  # startupProbe: {}
+  # readinessProbe: {}
+  # livenessProbe: {}
+  # merge: {}
+  # patch: []
+  # resources: {}
 
 # reloader:
 #   enabled: true
