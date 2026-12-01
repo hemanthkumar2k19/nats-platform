@@ -1,6 +1,6 @@
-# Local Kubernetes Setup (KIND)
+# Local KIND Cluster Setup
 
-This guide bridges the standard NATS and NACK Kubernetes deployment in [README.md](../../README.md) to a local **KIND** (Kubernetes in Docker) cluster on your workstation.
+Instructions for standing up and tearing down a local 4-node **KIND** (Kubernetes in Docker) cluster for local Kubernetes testing. Once the cluster is up, follow [README.md](../../README.md) for all NATS deployment, verification, and NATS teardown steps.
 
 ---
 
@@ -9,78 +9,41 @@ This guide bridges the standard NATS and NACK Kubernetes deployment in [README.m
 - Running container runtime (**Docker** or **Podman**)
 - `kind`
 - `kubectl`
-- `helm` (v3+)
-- `nats` CLI
 
 Example install on macOS:
 
 ```bash
-brew install kind kubectl helm nats-io/nats-tools/nats
+brew install kind kubectl
 ```
 
 ---
 
 ## 1. Create the 4-Node KIND Cluster
 
-[deploy/local/kind-config.yaml](kind-config.yaml) provisions:
-- **1 control-plane node** mapping `127.0.0.1:4222 -> NodePort 30222` (NATS client) and `127.0.0.1:8222 -> NodePort 30822` (NATS HTTP monitor).
-- **3 worker nodes** so `podAntiAffinity` in [deploy/k8s/nats-values.yaml](../k8s/nats-values.yaml) schedules one NATS pod per node (`nats-0`, `nats-1`, `nats-2`) and supports true 3-node JetStream Raft testing.
+[deploy/local/kind-config.yaml](kind-config.yaml) defines cluster `nats-local` with:
+- **1 control-plane node** exposing host ports `127.0.0.1:4222 -> NodePort 30222` and `127.0.0.1:8222 -> NodePort 30822`.
+- **3 worker nodes** (`standard` local-path StorageClass) for multi-node scheduling.
 
-Create the cluster (cluster name `nats-local` is defined in `kind-config.yaml`):
+Create the cluster and verify nodes and StorageClass:
 
 ```bash
 kind create cluster --config deploy/local/kind-config.yaml
 kubectl get nodes -o wide
+kubectl get storageclass
 ```
 
 ---
 
-## 2. Run the Standard NATS & NACK Deployment
+## 2. Next Step: Deploy NATS
 
-From the repository root, run Sections **1 through 3** of [README.md](../../README.md) against your `kind-nats-local` kubeconfig context:
-
-1. Create namespace `nats`, `nats-auth-secret`, and `orders-client-auth`.
-2. Deploy `nats/nats` using `deploy/k8s/nats-values.yaml`.
-   - `storageClassName: "standard"` matches KIND's default `local-path` StorageClass out of the box (no override needed).
-   - `service.merge.spec.type: NodePort` (`30222` and `30822`) already aligns with `deploy/local/kind-config.yaml`.
-3. Deploy `nats/nack` using `deploy/k8s/nack/nack-values.yaml` and apply `01-account.yaml`, `03-stream.yaml`, and `04-consumer.yaml`.
+With the `kind-nats-local` kubeconfig context active, follow [README.md](../../README.md) from Section **1** onward to deploy and verify NATS.
 
 ---
 
-## 3. Connect from Your Host Machine
+## 3. Delete the KIND Cluster
 
-Because KIND forwards `4222` and `8222` directly to `127.0.0.1`, you do **not** need `kubectl port-forward` locally.
-
-Save host `nats` CLI contexts using the same password variables exported during secret creation:
+When finished with local testing, delete the KIND cluster:
 
 ```bash
-nats context save nats-admin \
-  --server="nats://127.0.0.1:4222" \
-  --user="platform-admin" \
-  --password="${NATS_SYS_PASSWORD}"
-
-nats context save nats-orders \
-  --server="nats://127.0.0.1:4222" \
-  --user="orders-client" \
-  --password="${NATS_ORDERS_PASSWORD}"
-```
-
-Check the HTTP monitoring endpoint from your host:
-
-```bash
-curl -s http://127.0.0.1:8222/varz | head -n 20
-```
-
-Continue with the verification checks (`server ls`, `stream info`, AuthN/AuthZ tests, and pod failover) in Section **4** of [README.md](../../README.md).
-
----
-
-## 4. Local KIND Teardown
-
-Remove temporary `nats` CLI contexts and delete the local KIND cluster:
-
-```bash
-nats context rm nats-admin -f
-nats context rm nats-orders -f
 kind delete cluster --name nats-local
 ```

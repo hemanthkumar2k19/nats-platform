@@ -1,0 +1,178 @@
+# NATS Surveyor Helm Chart Values (nats/surveyor)
+# Reference structure from: helm show values nats/surveyor (chart image 0.9.13)
+# Active settings for this 3-node static-auth NATS setup are uncommented;
+# unused/optional master chart settings remain commented for reference.
+
+# global:
+#   # global labels will be applied to all resources deployed by the chart
+#   labels: {}
+
+replicaCount: 1
+
+image:
+  repository: natsio/nats-surveyor
+  tag: 0.9.13
+  pullPolicy: IfNotPresent
+  # registry: docker.io
+
+# imagePullSecrets: []
+# nameOverride: ""
+# fullnameOverride: ""
+
+# podAnnotations: {}
+
+# podSecurityContext: {}
+#   fsGroup: 2000
+
+# securityContext: {}
+#   capabilities:
+#     drop:
+#     - ALL
+#   readOnlyRootFilesystem: true
+#   runAsNonRoot: true
+#   runAsUser: 1000
+
+# Toggle whether to automatically mount Service Account token in the pod
+# not set means default value, boolean true/false overrides default value
+# automountServiceAccountToken: true
+
+# serviceAccount:
+#   create: true
+#   annotations: {}
+#   name: ""
+
+service:
+  type: ClusterIP
+  port: 7777
+
+# Enable when Prometheus Operator (ServiceMonitor CRD) is installed in the cluster
+# serviceMonitor:
+#   enabled: false
+#   labels: {}
+#   annotations: {}
+#   interval:
+#   scrapeTimeout:
+#   relabelings: []
+#   metricRelabelings: []
+
+# ingress:
+#   enabled: false
+#   annotations: {}
+#     kubernetes.io/ingress.class: nginx
+#     kubernetes.io/tls-acme: "true"
+#   hosts:
+#     - host: chart-example.local
+#       paths: []
+#   tls: []
+#    - secretName: chart-example-tls
+#      hosts:
+#        - chart-example.local
+
+# resources: {}
+#   limits:
+#     cpu: 100m
+#     memory: 128Mi
+#   requests:
+#     cpu: 100m
+#     memory: 128Mi
+
+# autoscaling:
+#   enabled: false
+#   minReplicas: 1
+#   maxReplicas: 100
+#   targetCPUUtilizationPercentage: 80
+#   targetMemoryUtilizationPercentage: 80
+
+# nodeSelector: {}
+# tolerations: []
+# affinity: {}
+
+config:
+  # Required: target NATS service in the same namespace
+  servers: "nats://nats:4222"
+
+  # Polling timeout
+  timeout: 3s
+
+  # Must match config.cluster.replicas in deploy/k8s/nats/nats-values.yaml
+  expectedServers: 3
+
+  # Enable per-account ($SYS, ECOMMERCE) metrics and detailed byte/message counters
+  accounts: true
+  accountsDetailed: true
+
+  # Enable gatewayz metrics (only needed for multi-cluster super-cluster gateways)
+  # gatewayz: false
+
+  # Enable JetStream Raft consensus & leader metrics across the 3 brokers
+  raftz: true
+
+  # Collect JetStream stream & consumer stats via $SYS (leader-only avoids R3 duplicates)
+  jsz: "all"
+  jszLeadersOnly: true
+
+  # stays as ENV; works with tokenFile + user (set below under user)
+  # user: "sys"
+
+  # tokenFile:
+  #   enabled: true
+  #   volumeName: nats-token
+  #   mountPath: /var/run/secrets/tokens
+  #   filename: nats-token
+  #   audience: nats-auth
+  #   expirationSeconds: 3600
+
+  # Required if NATS auth is enabled (.creds / nkey alternatives)
+  # credentials:
+  #   secret:
+  #     name: nats-sys-creds
+  #     key: sys.creds
+
+  # nkey:
+  #   secret:
+  #     name: nats-sys-nkey
+  #     key: sys.nkey
+
+  # User/password authentication using existing $SYS user and K8s Secret
+  user: "platform-admin"
+  password:
+    secret:
+      name: nats-auth-secret
+      key: sys-password
+
+  # Required for NATS mutual TLS
+  # tls:
+  #   secret:
+  #     name: nats-client-tls
+  #   ca: "ca.crt" # optional
+  #   cert: "tls.crt"
+  #   key: "tls.key"
+
+  # Keep disabled with plaintext user/password auth: chart renders config.jetstream.accounts
+  # into a ConfigMap in plaintext and orders-client ACL excludes $JS.EVENT.>.
+  # Revisit once TLS/mTLS or .creds authentication is enabled.
+  jetstream:
+    enabled: false
+    # accounts:
+    # - name: test
+    #   tls:
+    #     secret:
+    #       name: test-user-tls
+    #     ca: "ca.crt" # optional
+    #     cert: "tls.crt"
+    #     key: "tls.key"
+    # - name: basic
+    #   username: username
+    #   password: password
+
+# Mount arbitrary volumes to surveyor pods
+# extraVolumeMounts:
+#   - name: ca-certs
+#     mountPath: /etc/ssl/certs/ca-certificates.crt
+#     readOnly: true
+#
+# Configure arbitrary volumes for surveyor pods
+# extraVolumes:
+#   - name: ca-certs
+#     configMap:
+#       name: ca-certs

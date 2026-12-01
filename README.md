@@ -16,17 +16,19 @@ Standard deployment manifests and Helm values for running a 3-node **NATS JetStr
 |-- README.md
 |-- deploy/
 |   |-- k8s/
-|   |   |-- nats-values.yaml                  # 3-node NATS JetStream + static nats.conf accounts
+|   |   |-- nats/
+|   |   |   `-- nats-values.yaml              # 3-node NATS JetStream + static nats.conf accounts
 |   |   |-- nack/
-|   |   |   `-- nack-values.yaml              # NACK controller (-crd-connect, --control-loop)
-|   |   `-- samples/
-|   |       |-- 01-account.yaml               # Account CRD referencing orders-client-auth Secret
-|   |       |-- 02-user-secret.yaml.example   # Example Secret manifests (nats-auth-secret, orders-client-auth)
-|   |       |-- 03-stream.yaml                # ORDERS JetStream stream (replicas: 3)
-|   |       `-- 04-consumer.yaml              # order-processor durable pull consumer
+|   |   |   |-- nack-values.yaml              # NACK controller (-crd-connect, --control-loop)
+|   |   |   |-- 01-account.yaml               # Account CRD referencing orders-client-auth Secret
+|   |   |   |-- 02-user-secret.yaml.example   # Example Secret manifests (nats-auth-secret, orders-client-auth)
+|   |   |   |-- 03-stream.yaml                # ORDERS JetStream stream (replicas: 3)
+|   |   |   `-- 04-consumer.yaml              # order-processor durable pull consumer
+|   |   `-- nats-surveyor/
+|   |       `-- nats-surveyor-values.yaml     # NATS Surveyor Prometheus exporter ($SYS metrics)
 |   `-- local/
 |       |-- kind-config.yaml                  # 4-node KIND cluster topology (1 control-plane, 3 workers)
-|       `-- local_setup.md                    # KIND setup and host port-bridging instructions
+|       `-- local_setup.md                    # Local KIND cluster setup and teardown
 `-- docs/
     |-- CHANGELOG.md
     |-- deployment.md
@@ -38,14 +40,14 @@ Standard deployment manifests and Helm values for running a 3-node **NATS JetStr
 
 ## Prerequisites
 
-- Target Kubernetes cluster with **at least 3 worker nodes** (required by `podAntiAffinity` in `deploy/k8s/nats-values.yaml` for 1 NATS pod per node).
+- Target Kubernetes cluster with **at least 3 worker nodes** (required by `podAntiAffinity` in `deploy/k8s/nats/nats-values.yaml` for 1 NATS pod per node).
 - `kubectl` configured for the target cluster context.
 - `helm` (v3+).
 - `nats` CLI (for post-deploy verification).
 
 ### Platform Pre-Flight Checks
 
-Review these two environment-specific settings in [deploy/k8s/nats-values.yaml](deploy/k8s/nats-values.yaml) before deploying to shared or production clusters:
+Review these two environment-specific settings in [deploy/k8s/nats/nats-values.yaml](deploy/k8s/nats/nats-values.yaml) before deploying to shared or production clusters:
 
 1. **StorageClass (`config.jetstream.fileStore.pvc.storageClassName`)**: Defaults to `"standard"` for local compatibility. Override it for your cloud provider (for example `gp3` on EKS or `premium-rwo` on GKE -- see [docs/notes.md](docs/notes.md)).
 2. **Service Type (`service.merge.spec`)**: Currently configures `NodePort` (`30222` / `30822`) to match local KIND port mappings. For in-cluster or managed cloud clusters, switch to default `ClusterIP` (by removing or overriding `service.merge`) or an internal `LoadBalancer`.
@@ -54,7 +56,7 @@ Review these two environment-specific settings in [deploy/k8s/nats-values.yaml](
 
 ## 1. Create Namespace & Auth Secrets
 
-`deploy/k8s/nats-values.yaml` keeps passwords out of Helm values and the rendered `nats-config` ConfigMap. NATS broker pods inject passwords via `container.env` (`secretKeyRef` to `nats-auth-secret`), and NACK reads `orders-client-auth` via `01-account.yaml`.
+`deploy/k8s/nats/nats-values.yaml` keeps passwords out of Helm values and the rendered `nats-config` ConfigMap. NATS broker pods inject passwords via `container.env` (`secretKeyRef` to `nats-auth-secret`), and NACK reads `orders-client-auth` via `01-account.yaml`.
 
 Create the `nats` namespace and both Secrets (in shared/production clusters, provision these via External Secrets Operator, Vault, or Sealed Secrets):
 
@@ -75,7 +77,7 @@ kubectl create secret generic orders-client-auth \
   --from-literal=password="${NATS_ORDERS_PASSWORD}"
 ```
 
-Alternatively, copy `deploy/k8s/samples/02-user-secret.yaml.example` to `deploy/k8s/samples/02-user-secret.yaml` (gitignored), replace the placeholder passwords, and apply it with `kubectl apply -n nats -f deploy/k8s/samples/02-user-secret.yaml`.
+Alternatively, copy `deploy/k8s/nack/02-user-secret.yaml.example` to `deploy/k8s/nack/02-user-secret.yaml` (gitignored), replace the placeholder passwords, and apply it with `kubectl apply -n nats -f deploy/k8s/nack/02-user-secret.yaml`.
 
 ---
 
@@ -89,7 +91,7 @@ helm repo update
 
 helm upgrade --install nats nats/nats \
   -n nats \
-  -f deploy/k8s/nats-values.yaml \
+  -f deploy/k8s/nats/nats-values.yaml \
   --wait
 ```
 
@@ -120,11 +122,11 @@ helm upgrade --install nack nats/nack \
 Apply the `Account` CRD first, wait for `Ready=True`, then apply the `Stream` and `Consumer` sample CRDs:
 
 ```bash
-kubectl apply -n nats -f deploy/k8s/samples/01-account.yaml
+kubectl apply -n nats -f deploy/k8s/nack/01-account.yaml
 kubectl wait --for=condition=Ready account/ecommerce-account -n nats --timeout=60s
 
-kubectl apply -n nats -f deploy/k8s/samples/03-stream.yaml
-kubectl apply -n nats -f deploy/k8s/samples/04-consumer.yaml
+kubectl apply -n nats -f deploy/k8s/nack/03-stream.yaml
+kubectl apply -n nats -f deploy/k8s/nack/04-consumer.yaml
 ```
 
 Verify CRD reconciliation:
@@ -135,17 +137,32 @@ kubectl get accounts,streams,consumers -n nats
 
 ---
 
-## 4. Verify Cluster, Auth & Failover
+## 4. Deploy NATS Surveyor (Optional Observability)
 
-### 4.1 Connect to the NATS Service
+Install `nats/surveyor` to export cluster, account, Raft, and JetStream Prometheus metrics on port `7777` (`/metrics`). It reuses `platform-admin` and `nats-auth-secret` (`sys-password`) configured in Section 1:
 
-From an operator workstation against any standard Kubernetes cluster, port-forward the `nats` Service (if using local KIND, use `127.0.0.1:4222` directly as documented in [deploy/local/local_setup.md](deploy/local/local_setup.md)):
+```bash
+helm upgrade --install nats-surveyor nats/surveyor \
+  -n nats \
+  -f deploy/k8s/nats-surveyor/nats-surveyor-values.yaml \
+  --wait
+```
+
+> Enable `serviceMonitor.enabled: true` only on clusters with Prometheus Operator (`ServiceMonitor` CRD) installed.
+
+---
+
+## 5. Verify Cluster, Auth & Failover
+
+### 5.1 Connect to the NATS Service
+
+From an operator workstation against a standard Kubernetes cluster, port-forward the `nats` Service (if running on local KIND from [deploy/local/local_setup.md](deploy/local/local_setup.md), `kind-config.yaml` already forwards `127.0.0.1:4222 -> NodePort 30222` and `127.0.0.1:8222 -> NodePort 30822`, so you can skip `kubectl port-forward`):
 
 ```bash
 kubectl port-forward -n nats svc/nats 4222:4222
 ```
 
-In a second terminal, save CLI contexts for `$SYS` admin and `ECOMMERCE` client verification:
+In a second terminal (or the same terminal on KIND), save CLI contexts for `$SYS` admin and `ECOMMERCE` client verification:
 
 ```bash
 nats context save nats-admin \
@@ -159,18 +176,22 @@ nats context save nats-orders \
   --password="${NATS_ORDERS_PASSWORD}"
 ```
 
-### 4.2 Cluster & JetStream Checks
+### 5.2 Cluster & JetStream Checks
 
 ```bash
 # Confirm 3-node cluster topology via $SYS account
 nats --context nats-admin server ls
+
+# Check HTTP monitor endpoint (on KIND use http://127.0.0.1:8222/varz directly,
+# or run: kubectl port-forward -n nats svc/nats 8222:8222)
+curl -s http://127.0.0.1:8222/varz | head -n 20
 
 # Confirm ORDERS stream (replicas: 3) and order-processor consumer
 nats --context nats-orders stream info ORDERS
 nats --context nats-orders consumer info ORDERS order-processor
 ```
 
-### 4.3 AuthN / AuthZ Checks
+### 5.3 AuthN / AuthZ Checks
 
 ```bash
 # 1. Allowed subject: publish and consume an order event
@@ -184,7 +205,7 @@ nats --context nats-orders pub finance.audit "blocked"
 nats --server nats://127.0.0.1:4222 pub orders.created "blocked"
 ```
 
-### 4.4 Pod Failover Check (R3 Quorum)
+### 5.4 Pod Failover Check (R3 Quorum)
 
 Delete one NATS broker pod while verifying that the 3-replica Raft stream stays available across the remaining 2 brokers:
 
@@ -194,17 +215,25 @@ kubectl wait --for=condition=Ready pod/nats-0 -n nats --timeout=120s
 nats --context nats-orders stream info ORDERS
 ```
 
+### 5.5 Surveyor Metrics Check (If Installed)
+
+```bash
+kubectl port-forward -n nats svc/nats-surveyor 7777:7777
+curl -s http://localhost:7777/metrics | grep -E "nats_(varz|jetstream|raftz|account)" | head -n 30
+```
+
 ---
 
-## 5. Teardown
+## 6. Teardown
 
 Delete the JetStream CRDs, uninstall the Helm releases, and remove the namespace/PVCs if decommissioning completely:
 
 ```bash
-kubectl delete -n nats -f deploy/k8s/samples/04-consumer.yaml \
-  -f deploy/k8s/samples/03-stream.yaml \
-  -f deploy/k8s/samples/01-account.yaml
+kubectl delete -n nats -f deploy/k8s/nack/04-consumer.yaml \
+  -f deploy/k8s/nack/03-stream.yaml \
+  -f deploy/k8s/nack/01-account.yaml
 
+helm uninstall nats-surveyor -n nats
 helm uninstall nack -n nats
 helm uninstall nats -n nats
 kubectl delete pvc,secret -n nats --all

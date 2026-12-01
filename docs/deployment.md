@@ -1,8 +1,8 @@
 # NATS + NACK Deployment Architecture
 
-1. Helm Charts (`nats/nats`, `nats/nack`): https://github.com/nats-io/k8s and https://github.com/nats-io/nack
+1. Helm Charts (`nats/nats`, `nats/surveyor`, `nats/nack`): https://github.com/nats-io/k8s and https://github.com/nats-io/nack
 2. Standard Kubernetes deployment runbook (SRE & Platform Teams): [README.md](../README.md)
-3. Local KIND cluster bridging guide: [deploy/local/local_setup.md](../deploy/local/local_setup.md)
+3. Local KIND cluster setup guide: [deploy/local/local_setup.md](../deploy/local/local_setup.md)
 4. Cloud StorageClass recommendations: [docs/notes.md](notes.md)
 
 ---
@@ -25,6 +25,11 @@ flowchart TD
 
     subgraph NACK_Layer["GitOps Controller (nats/nack)"]
         NackDep["Deployment: nack (jetstream-controller:0.25.0, -crd-connect, --control-loop, --sync-interval=15s)"]
+    end
+
+    subgraph Observability_Layer["Observability (nats/surveyor, optional)"]
+        SurveyorDep["Deployment: nats-surveyor (nats-surveyor:0.9.13, expectedServers=3, :7777/metrics)"]
+        SurveyorSvc["Service: nats-surveyor (ClusterIP :7777)"]
     end
 
     subgraph K8s_Services["Kubernetes Services"]
@@ -60,6 +65,10 @@ flowchart TD
     ClientAuthSec -->|"Reads user/password via Account CR"| NackDep
     NackDep -->|"nats://nats:4222 ($JS.API.>)"| ClientSvc
 
+    ServerAuthSec -.->|"sys-password env (platform-admin)"| SurveyorDep
+    SurveyorDep -->|"nats://nats:4222 ($SYS pings, jsz=all, raftz)"| ClientSvc
+    SurveyorSvc --> SurveyorDep
+
     ClientSvc --> C0
     ClientSvc --> C1
     ClientSvc --> C2
@@ -85,37 +94,30 @@ flowchart TD
 
 ## Kubernetes Object Inventory
 
-| Component | Kubernetes Object | Resource Name | Purpose | Networking / Mount / Key Settings |
-|---|---|---|---|---|
-| NATS Cluster | StatefulSet | `nats` | Runs 3 NATS broker pods (`nats` + `reloader`; `promExporter` & `natsBox` disabled) | Max 1 pod per worker via `podAntiAffinity`; LDM `10s` + `30s`, `terminationGracePeriodSeconds: 60` |
-| NATS Cluster | Service (Client) | `nats` | Client & monitor entrypoint (`NodePort` by default for KIND; `ClusterIP`/LB in cloud) | TCP `4222 -> 30222` (Client), HTTP `8222 -> 30822` (Monitor) |
-| NATS Cluster | Service (Headless) | `nats-headless` | Internal pod DNS & peer discovery (`ClusterIP: None`) | TCP `6222` (Cluster Routes, JetStream R3 Raft replication) |
-| NATS Cluster | PersistentVolumeClaim | `nats-js-nats-[0..2]` | Durable JetStream FileStore WAL & R3 replicas | `2Gi` (`standard` default; `gp3`/`premium-rwo` in cloud), mounted at `/data`, `maxSize: 1Gi` |
-| NATS Cluster | ConfigMap | `nats-config` | Generated static `nats.conf` | Mounted at `/etc/nats-config/nats.conf` (`system_account: $SYS`, `accounts.ECOMMERCE`, `$NATS_*_PASSWORD` env vars) |
-| NATS Auth | Secret | `nats-auth-secret` | Stores server account passwords (`sys-password`, `orders-password`) | Injected into `nats` containers via `container.env` (`secretKeyRef`) |
-| NATS Cluster | ServiceAccount / PDB | `nats` | Reloader RBAC identity + eviction quorum protection | PDB enabled by chart default; RBAC reads `nats-config` |
-| NACK Controller | Deployment | `nack` | Reconciles JetStream CRDs into NATS via `$JS.API.>` | `1` replica; `-crd-connect`, `--control-loop`, `--sync-interval=15s` |
-| NACK Auth | Secret | `orders-client-auth` | Stores `ECOMMERCE` username/password (`user`, `password`) | Referenced by `Account` CRD `spec.user.secret.name` |
-| NACK RBAC | ServiceAccount / ClusterRole | `nack` | Grants watch/status access to Secrets and `jetstream.nats.io` CRDs | Includes `accounts`, `streams`, `consumers`, `keyvalues`, `objectstores` |
-| NACK CRDs | Account / Stream / Consumer | `ecommerce-account`, `orders-stream`, `order-processor` | Declarative GitOps definitions (`jetstream.nats.io/v1beta2`) | Applied in order (`Account [Ready] -> Stream -> Consumer`) |
+| Kubernetes Object | Resource Name | Purpose | Notes |
+| --- | --- | --- | --- |
+| StatefulSet | nats | Runs 3 NATS broker pods with config reloader sidecars | Replicas 3, max 1 pod per node via podAntiAffinity, LDM preStop 10s + 30s, termination grace 60s. |
+| Service | nats | Client and monitoring entrypoint | NodePort 4222 to 30222 and 8222 to 30822 by default for KIND; use ClusterIP or LB in cloud. |
+| Service | nats-headless | Internal pod DNS and cluster peer discovery | ClusterIP None; exposes ports 4222, 8222, and 6222 for routes and Raft; publishes unready pods. |
+| ConfigMap | nats-config | Stores generated static nats.conf | Mounted at /etc/nats-config/nats.conf; defines $SYS and ECOMMERCE accounts using env var passwords. |
+| PersistentVolumeClaim | nats-js-nats-0, nats-js-nats-1, nats-js-nats-2 | Durable JetStream FileStore WAL and R3 replicas | Created via volumeClaimTemplates (2Gi, standard by default, gp3/premium-rwo in cloud, mounted at /data). |
+| PodDisruptionBudget | nats | Protects Raft quorum during voluntary node drains | Created by chart default with maxUnavailable 1; NATS chart creates no ServiceAccount (uses namespace default). |
+| Secret | nats-auth-secret | Holds server account passwords (sys-password, orders-password) | Created out-of-band; injected via container.env into NATS pods and NATS_SURVEYOR_PASSWORD into Surveyor. |
+| Deployment | nack | Reconciles JetStream CRDs into NATS via $JS.API.> | 1 replica (container jsc 0.25.0); runs -crd-connect, --control-loop, and --sync-interval=15s. |
+| ServiceAccount | jetstream-controller | Kubernetes identity for the NACK controller pod | Created by NACK chart in namespace nats; bound to deployment nack. |
+| ClusterRole | jetstream-controller-cluster-role | Grants watch and reconcile permissions for NACK | Allows events, secret reads, and CRUD on jetstream.nats.io resources and statuses. |
+| ClusterRoleBinding | jetstream-controller-cluster-role-binding | Binds NACK ServiceAccount to its ClusterRole | Grants cluster-scoped CRD reconciliation across namespaces unless namespaced mode is enabled. |
+| CustomResourceDefinition | accounts, streams, consumers, keyvalues, objectstores, streamtemplates (.jetstream.nats.io) | Defines JetStream v1beta2 Kubernetes APIs | Installed from NACK chart crds directory (visible with helm template --include-crds or kubectl get crd). |
+| Secret | orders-client-auth | Holds ECOMMERCE username and password | Created out-of-band; referenced by Account CR ecommerce-account via spec.user. |
+| Account | ecommerce-account | Connection profile for NACK JetStream resources | Targets nats://nats:4222 using orders-client-auth Secret; must be Ready before Stream and Consumer. |
+| Stream | orders-stream | Declarative ORDERS stream (subjects orders.*) | File storage, replicas 3, maxAge 72h, maxMsgs 10000, discard old. |
+| Consumer | order-processor | Declarative pull consumer on ORDERS (orders.created) | Explicit ack, ackWait 30s, maxDeliver 5. |
+| Deployment | nats-surveyor | Optional Prometheus exporter polling 3 NATS brokers | 1 replica (0.9.13); polls $SYS as platform-admin for accounts, raftz, and jsz=all on port 7777. |
+| Service | nats-surveyor | Exposes Surveyor /metrics and /healthz endpoints | ClusterIP on port 7777; ServiceMonitor and Ingress remain disabled by default. |
+| ServiceAccount | nats-surveyor | Default Kubernetes identity for the Surveyor pod | Created by chart default (serviceAccount.create: true); no Role or ClusterRole attached. |
 
----
+Disabled chart defaults not created in this setup: nats-box Deployment, nats-box-contexts Secret, and promExporter sidecar in nats/nats; jetstream advisory ConfigMap and ServiceMonitor in nats/surveyor.
 
-## Repository File Mapping
-
-| File | Tracked in Git | Role |
-|---|---|---|
-| [README.md](../README.md) | Yes | Standard Kubernetes deployment runbook for SRE & Platform Teams |
-| [deploy/local/kind-config.yaml](../deploy/local/kind-config.yaml) | Yes | 4-node KIND cluster topology (`nats-local`, `1` control-plane + `3` workers, ports `4222`/`8222`) |
-| [deploy/local/local_setup.md](../deploy/local/local_setup.md) | Yes | Local KIND bridging instructions (cluster setup, `127.0.0.1` CLI access, teardown) |
-| [deploy/k8s/nats-values.yaml](../deploy/k8s/nats-values.yaml) | Yes | Base `nats/nats` Helm values (cluster mesh, R3 JetStream, static `nats.conf` accounts, `container.env`, LDM, anti-affinity) |
-| [deploy/k8s/nack/nack-values.yaml](../deploy/k8s/nack/nack-values.yaml) | Yes | `nats/nack` Helm values (`-crd-connect`, `controlLoop`, `--sync-interval=15s`) |
-| [deploy/k8s/samples/01-account.yaml](../deploy/k8s/samples/01-account.yaml) | Yes | `Account` CRD binding `ECOMMERCE` (`nats://nats:4222`) to `orders-client-auth` Secret (`spec.user`) |
-| [deploy/k8s/samples/02-user-secret.yaml.example](../deploy/k8s/samples/02-user-secret.yaml.example) | Yes | Reference `Secret` blueprint for `nats-auth-secret` and `orders-client-auth` |
-| `deploy/k8s/samples/02-user-secret.yaml` | No (gitignored) | Optional local copy of Secret manifests created from `.example` |
-| [deploy/k8s/samples/03-stream.yaml](../deploy/k8s/samples/03-stream.yaml) | Yes | `Stream` CRD (`ORDERS`, `orders.*`, `replicas: 3`, `file`) |
-| [deploy/k8s/samples/04-consumer.yaml](../deploy/k8s/samples/04-consumer.yaml) | Yes | `Consumer` CRD (`order-processor`, `explicit`, `orders.created`) |
-| [docs/notes.md](notes.md) | Yes | Cloud StorageClass recommendations for EKS (`gp3`) and GKE (`premium-rwo`) |
 
 ---
 
@@ -126,4 +128,5 @@ flowchart TD
 | NATS Server | `nats:2.15.3-alpine` | Primary broker container in `nats-[0..2]` |
 | Config Reloader | `natsio/nats-server-config-reloader:0.25.0` | Sidecar container in `nats-[0..2]` |
 | NACK Controller | `natsio/jetstream-controller:0.25.0` | Controller container in `deploy/nack` |
+| NATS Surveyor | `natsio/nats-surveyor:0.9.13` | Optional metrics exporter in `deploy/nats-surveyor` |
 | KIND Nodes (Local setup) | `kindest/node` | Pulled automatically by `kind create cluster` |

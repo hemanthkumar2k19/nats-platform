@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-12-01
+
+### Added
+- Configured `deploy/k8s/nats-surveyor/nats-surveyor-values.yaml` for the 3-node static-auth NATS cluster (`expectedServers: 3`, `accounts`, `accountsDetailed`, `raftz`, `jsz: all`, `jszLeadersOnly`, `$SYS` auth via `nats-auth-secret`/`sys-password`, `jetstream.enabled: false`) while keeping all unused master chart values commented for reference.
+
+### Changed
+- Aligned `.gitignore`, Helm values comments, and documentation references with the reorganized `deploy/k8s/nats/` and `deploy/k8s/nack/` paths.
+
+### Documentation
+- Reconciled `docs/deployment.md` Kubernetes Object Inventory from Helm template inspection (`temp.md`) into a plain 4-column table with exact NACK RBAC names (`jetstream-controller`, `jetstream-controller-cluster-role`, `jetstream-controller-cluster-role-binding`), `nats-surveyor` ServiceAccount, and removal of nonexistent `nats` ServiceAccount.
+- Narrowed `deploy/local/local_setup.md` strictly to KIND cluster setup and deletion, and consolidated all NATS host access (`127.0.0.1` NodePort and monitoring checks) into `README.md`.
+- Updated `README.md`, `deploy/local/local_setup.md`, and `docs/deployment.md` to document optional `nats/surveyor` deployment, verification (`:7777/metrics`), architecture, and teardown.
+
 ## 2026-11-27
 
 ### Changed
