@@ -55,8 +55,8 @@ jetstream:
   # out-of-band drift (such as manual stream deletion via nats CLI).
   controlLoop: true
 
-# Restrict the controller to only watch resources in its current namespace
-# namespaced: false
+# Restrict the controller to only watch resources and bind Role/RoleBinding in its current namespace
+namespaced: true
 
 # Use legacy naming and labels for backwards compatibility
 # useLegacyNames: true
@@ -101,7 +101,13 @@ jetstream:
 # affinity: {}
 # nodeSelector: {}
 # tolerations: []
-# resources: {}
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    cpu: 200m
+    memory: 128Mi
 
 # Toggle to prevent the controller making changes to NATS streams/consumers
 # readOnly: false

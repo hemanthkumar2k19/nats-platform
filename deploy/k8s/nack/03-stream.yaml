@@ -24,11 +24,13 @@ spec:
   #   tags: []
 
   # Retention (limits | interest | workqueue), discard (old | new), and quotas
+  # Kept at 256MiB so this sample CRD fits both KIND (1Gi maxSize) and Managed K8s Dev;
+  # raise maxBytes (e.g. 10737418240 for 10GiB) and maxMsgs for larger Dev streams.
   retention: limits
   maxAge: 72h
   maxMsgs: 10000
+  maxBytes: 268435456
   discard: old
-  # maxBytes: -1
   # maxConsumers: -1
   # maxMsgSize: -1
   # maxMsgsPerSubject: -1

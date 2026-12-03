@@ -1,0 +1,42 @@
+# Local KIND override values for nats/nats
+# Scales down compute/storage for local workstations and exposes KIND NodePorts.
+# Layer on top of deploy/k8s/nats/nats-values.yaml when deploying to local KIND:
+#   helm upgrade --install nats nats/nats -n nats --version 2.15.3 \
+#     -f deploy/k8s/nats/nats-values.yaml \
+#     -f deploy/local/nats-local-values.yaml --wait
+
+config:
+  jetstream:
+    fileStore:
+      pvc:
+        size: 2Gi
+        storageClassName: "standard"
+      maxSize: 1Gi
+  merge:
+    accounts:
+      ECOMMERCE:
+        jetstream:
+          max_file: 1536MB
+
+container:
+  env:
+    GOMEMLIMIT: "400MiB"
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+
+service:
+  merge:
+    spec:
+      type: NodePort
+      ports:
+        - name: client
+          port: 4222
+          nodePort: 30222
+        - name: monitor
+          port: 8222
+          nodePort: 30822

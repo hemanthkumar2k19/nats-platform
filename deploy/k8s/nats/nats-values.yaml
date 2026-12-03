@@ -56,12 +56,16 @@ config:
       # dir: /data
       pvc:
         enabled: true
-        size: 2Gi
-        storageClassName: "standard"
+        size: 100Gi
+        # Leave empty to use the Managed K8s cluster default StorageClass, or set:
+        #   storageClassName: "gp3"         # EKS Dev
+        #   storageClassName: "premium-rwo" # GKE Dev
+        # Local KIND uses "standard" and 2Gi via deploy/local/nats-local-values.yaml.
+        storageClassName: ""
         # merge: {}
         # patch: []
         # name:
-      maxSize: 1Gi
+      maxSize: 70Gi
     # memoryStore:
     #   enabled: false
     #   maxSize: 512Mi
@@ -123,7 +127,13 @@ config:
           - user: platform-admin
             password: << $NATS_SYS_PASSWORD >>
       ECOMMERCE:
-        jetstream: enabled
+        # Bounded per-account JetStream quota (accounts for R=3 replication across 3 nodes).
+        # 90GB cluster-wide = 30GB per node inside 70Gi fileStore.maxSize (see docs/limits.md).
+        jetstream:
+          max_memory: 0
+          max_file: 90GB
+          max_streams: 10
+          max_consumers: 50
         users:
           - user: orders-client
             password: << $NATS_ORDERS_PASSWORD >>
@@ -157,6 +167,8 @@ container:
   # Passwords are sourced from K8s Secret nats-auth-secret rather than stored
   # plaintext in Helm values or the rendered nats-config ConfigMap.
   env:
+    # Go soft memory limit (~78% of 2Gi container limit) so GC runs before OOMKill
+    GOMEMLIMIT: "1600MiB"
     NATS_SYS_PASSWORD:
       valueFrom:
         secretKeyRef:
@@ -172,15 +184,28 @@ container:
   # livenessProbe: {}
   # merge: {}
   # patch: []
-  # resources: {}
+  resources:
+    requests:
+      cpu: 500m
+      memory: 1Gi
+    limits:
+      cpu: 2000m
+      memory: 2Gi
 
-# reloader:
-#   enabled: true
-#   image:
-#     repository: natsio/nats-server-config-reloader
-#     tag: 0.25.0
-#   env: {}
-#   merge: {}
+reloader:
+  # enabled: true
+  # image:
+  #   repository: natsio/nats-server-config-reloader
+  #   tag: 0.25.0
+  # env: {}
+  merge:
+    resources:
+      requests:
+        cpu: 10m
+        memory: 32Mi
+      limits:
+        cpu: 50m
+        memory: 64Mi
 
 # Disabled to keep the NATS server pod at 2 containers (nats + reloader)
 promExporter:
@@ -203,17 +228,12 @@ service:
   #     enabled: true
   #   monitor:
   #     enabled: false
-  # Expose client (4222) and monitor (8222) via KIND NodePort mappings
-  merge:
-    spec:
-      type: NodePort
-      ports:
-        - name: client
-          port: 4222
-          nodePort: 30222
-        - name: monitor
-          port: 8222
-          nodePort: 30822
+  # Defaults to ClusterIP for Managed K8s Dev.
+  # Local KIND NodePort (30222/30822) is defined in deploy/local/nats-local-values.yaml.
+  # For an internal cloud LoadBalancer instead of ClusterIP:
+  # merge:
+  #   spec:
+  #     type: LoadBalancer
   # patch: []
   # name:
 

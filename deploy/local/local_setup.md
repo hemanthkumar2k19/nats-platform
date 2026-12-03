@@ -36,7 +36,7 @@ kubectl get storageclass
 
 ## 2. Next Step: Deploy NATS
 
-With the `kind-nats-local` kubeconfig context active, follow [README.md](../../README.md) from Section **1** onward to deploy and verify NATS.
+With the `kind-nats-local` kubeconfig context active, follow [README.md](../../README.md) from Section **1** onward to deploy and verify NATS. When installing `nats/nats` in Section 2, add `-f deploy/local/nats-local-values.yaml` ([nats-local-values.yaml](nats-local-values.yaml)) to apply KIND's `"standard"` StorageClass and `NodePort` (`30222`/`30822`) mappings.
 
 ---
 

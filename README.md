@@ -4,7 +4,7 @@ Standard deployment manifests and Helm values for running a 3-node **NATS JetStr
 
 - Target audience: **SRE and Platform Teams** deploying to standard Kubernetes clusters (EKS, GKE, AKS, OpenShift).
 - Local workstation testing (KIND): See [deploy/local/local_setup.md](deploy/local/local_setup.md) first to stand up the 4-node KIND cluster and host port mappings.
-- Architecture and StorageClass notes: See [docs/deployment.md](docs/deployment.md) and [docs/notes.md](docs/notes.md).
+- Architecture, limits, and StorageClass notes: See [docs/deployment.md](docs/deployment.md), [docs/limits.md](docs/limits.md), and [docs/notes.md](docs/notes.md).
 
 ---
 
@@ -28,11 +28,13 @@ Standard deployment manifests and Helm values for running a 3-node **NATS JetStr
 |   |       `-- nats-surveyor-values.yaml     # NATS Surveyor Prometheus exporter ($SYS metrics)
 |   `-- local/
 |       |-- kind-config.yaml                  # 4-node KIND cluster topology (1 control-plane, 3 workers)
-|       `-- local_setup.md                    # Local KIND cluster setup and teardown
+|       |-- local_setup.md                    # Local KIND cluster setup and teardown
+|       `-- nats-local-values.yaml            # KIND override (standard StorageClass + NodePort 30222/30822)
 `-- docs/
     |-- CHANGELOG.md
     |-- deployment.md
     |-- guidelines.md                         # Enterprise NATS limits, standards, and ops best practices
+    |-- limits.md                             # Sizing math and rationale for all enforced limits
     `-- notes.md                              # StorageClass guidance (EKS, GKE)
 ```
 
@@ -43,14 +45,14 @@ Standard deployment manifests and Helm values for running a 3-node **NATS JetStr
 - Target Kubernetes cluster with **at least 3 worker nodes** (required by `podAntiAffinity` in `deploy/k8s/nats/nats-values.yaml` for 1 NATS pod per node).
 - `kubectl` configured for the target cluster context.
 - `helm` (v3+).
-- `nats` CLI (for post-deploy verification).
+- `nats` CLI (for post-deploy verification; tested with `0.5.1` -- see [docs/deployment.md](docs/deployment.md#versions)).
 
 ### Platform Pre-Flight Checks
 
-Review these two environment-specific settings in [deploy/k8s/nats/nats-values.yaml](deploy/k8s/nats/nats-values.yaml) before deploying to shared or production clusters:
+Review these two environment-specific settings in [deploy/k8s/nats/nats-values.yaml](deploy/k8s/nats/nats-values.yaml) before deploying:
 
-1. **StorageClass (`config.jetstream.fileStore.pvc.storageClassName`)**: Defaults to `"standard"` for local compatibility. Override it for your cloud provider (for example `gp3` on EKS or `premium-rwo` on GKE -- see [docs/notes.md](docs/notes.md)).
-2. **Service Type (`service.merge.spec`)**: Currently configures `NodePort` (`30222` / `30822`) to match local KIND port mappings. For in-cluster or managed cloud clusters, switch to default `ClusterIP` (by removing or overriding `service.merge`) or an internal `LoadBalancer`.
+1. **StorageClass (`config.jetstream.fileStore.pvc.storageClassName`)**: Left empty (`""`) by default so Managed Kubernetes uses the cluster default StorageClass, or pass `--set config.jetstream.fileStore.pvc.storageClassName=gp3` (EKS) / `premium-rwo` (GKE) per [docs/notes.md](docs/notes.md). For local KIND, layer [deploy/local/nats-local-values.yaml](deploy/local/nats-local-values.yaml) (`"standard"`).
+2. **Service Type (`service.merge.spec`)**: Defaults to `ClusterIP` for Managed Kubernetes. Layer [deploy/local/nats-local-values.yaml](deploy/local/nats-local-values.yaml) on KIND to expose `NodePort` `30222`/`30822`, or configure an internal `LoadBalancer` in cloud clusters.
 
 ---
 
@@ -83,7 +85,7 @@ Alternatively, copy `deploy/k8s/nack/02-user-secret.yaml.example` to `deploy/k8s
 
 ## 2. Deploy the 3-Node NATS Cluster
 
-Add the official NATS Helm repository and install the cluster (pass `--set config.jetstream.fileStore.pvc.storageClassName=...` if your cluster does not use `"standard"`):
+Add the official NATS Helm repository and install the cluster (for local KIND, also pass `-f deploy/local/nats-local-values.yaml`; for cloud Dev override `storageClassName` if not using the cluster default):
 
 ```bash
 helm repo add nats https://nats-io.github.io/k8s/helm/charts/
@@ -91,6 +93,7 @@ helm repo update
 
 helm upgrade --install nats nats/nats \
   -n nats \
+  --version 2.15.3 \
   -f deploy/k8s/nats/nats-values.yaml \
   --wait
 ```
@@ -104,17 +107,18 @@ kubectl get pvc -n nats
 
 Static `nats.conf` configuration summary:
 - `system_account: $SYS` with user `platform-admin` (cluster telemetry and `$SYS` queries).
-- `accounts.ECOMMERCE` with `jetstream: enabled` and user `orders-client`, scoped to `orders.>`, `$JS.API.>`, `$JS.ACK.>`, and `_INBOX.>`.
+- `accounts.ECOMMERCE` with bounded JetStream quotas (`max_file: 90GB`, `max_streams: 10`, `max_consumers: 50`; overridden to `1536MB` on KIND via `nats-local-values.yaml`) and user `orders-client`, scoped to `orders.>`, `$JS.API.>`, `$JS.ACK.>`, and `_INBOX.>`. See [docs/limits.md](docs/limits.md) for sizing rationale.
 
 ---
 
 ## 3. Deploy NACK & Sample JetStream CRDs
 
-Install the NACK JetStream controller (`-crd-connect` + `--control-loop`):
+Install the NACK JetStream controller (`-crd-connect`, `--control-loop`, namespace-scoped `Role`/`RoleBinding`):
 
 ```bash
 helm upgrade --install nack nats/nack \
   -n nats \
+  --version 0.36.0 \
   -f deploy/k8s/nack/nack-values.yaml \
   --wait
 ```
@@ -144,6 +148,7 @@ Install `nats/surveyor` to export cluster, account, Raft, and JetStream Promethe
 ```bash
 helm upgrade --install nats-surveyor nats/surveyor \
   -n nats \
+  --version 0.20.12 \
   -f deploy/k8s/nats-surveyor/nats-surveyor-values.yaml \
   --wait
 ```
