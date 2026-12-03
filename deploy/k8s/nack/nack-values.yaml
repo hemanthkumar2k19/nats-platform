@@ -18,7 +18,7 @@ jetstream:
 
   # NATS connection settings
   # Leave url empty so NACK runs with -crd-connect and reads credentials from
-  # the Account CRD (deploy/k8s/nack/01-account.yaml -> orders-client-auth).
+  # the Account CRD (deploy/k8s/nack/nack-account.yaml -> orders-client-auth).
   nats:
     url: ""
 
@@ -113,46 +113,3 @@ resources:
 
 # Toggle to prevent the controller making changes to NATS streams/consumers
 # readOnly: false
-
-# ------------------------------------------------------------------------------
-# Reference: jetstream-controller CLI Flags (v0.25.0)
-# Source: kubectl exec deploy/nack -- /jetstream-controller --help
-# Pass any of these under jetstream.additionalArgs (e.g. ["--sync-interval=15s"])
-# ------------------------------------------------------------------------------
-# Controller & Reconciliation Flags:
-#   -control-loop                 Experimental: Run controller with a full reconciliation control loop
-#   -sync-interval duration       Interval to perform scheduled reconcile (default 1m0s)
-#   -cleanup-period duration      Period to run object cleanup (default 30s)
-#   -crd-connect                  Make NATS connections from CRD config, not global config (ignored in control-loop)
-#   -namespace string             Restrict to a namespace
-#   -read-only                    Starts the controller without causing changes to the NATS resources
-#   -health-probe-bind-address    Probe endpoint bind address (default ":8081")
-#   -kubeconfig string            Path to kubeconfig (only required if out-of-cluster)
-#   -version                      Print the version and exit
-#
-# NATS Connection & Security Flags:
-#   -s string                     NATS Server URL
-#   -creds string                 NATS Credentials
-#   -nkey string                  NATS NKey
-#   -cache-dir string             Directory to store cached credential and TLS files
-#   -tlsca string                 NATS TLS certificate authority chain
-#   -tlscert string               NATS TLS public certificate
-#   -tlskey string                NATS TLS private key
-#   -tlsfirst                     Force explicit TLS without waiting for Server INFO
-#
-# Logging Flags (klog):
-#   -v value                      Log level verbosity
-#   -vmodule value                Comma-separated list of pattern=N settings for file-filtered logging
-#   -logtostderr                  Log to stderr instead of files (default true)
-#   -alsologtostderr              Log to stderr as well as files
-#   -stderrthreshold value        Log threshold for stderr (default 2)
-#   -legacy_stderr_threshold_behavior  Honor/ignore stderrthreshold when logtostderr=true (default true)
-#   -log_dir string               Write log files in this directory
-#   -log_file string              Use this log file
-#   -log_file_max_size uint       Max log file size in MB, 0 = unlimited (default 1800)
-#   -log_backtrace_at value       Emit stack trace at file:N
-#   -add_dir_header               Add file directory to log message header
-#   -one_output                   Write logs only to their native severity level
-#   -skip_headers                 Avoid header prefixes in log messages
-#   -skip_log_headers             Avoid headers when opening log files
-

@@ -1,0 +1,32 @@
+# Optional platform-agnostic Ingress (networking.k8s.io/v1) for NATS Surveyor (/metrics).
+# Only apply this manifest when an external scraper outside the Kubernetes cluster
+# pulls metrics from Service/nats-surveyor (HTTP:7777).
+# Keep Service/nats-surveyor as ClusterIP when scraping happens inside the cluster.
+#
+# Note: Fill in ingressClassName and your platform's internal annotations before applying:
+#   kubectl apply -n nats -f deploy/k8s/nats-surveyor/nats-surveyor-ingress.yaml
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: nats-surveyor
+  namespace: nats
+  annotations: {}
+    # Add your platform's internal Ingress and /healthz check annotations from SRE here:
+    # AWS ALB example:
+    #   alb.ingress.kubernetes.io/scheme: internal
+    #   alb.ingress.kubernetes.io/target-type: ip
+    #   alb.ingress.kubernetes.io/healthcheck-path: /healthz
+    #   alb.ingress.kubernetes.io/listen-ports: '[{"HTTPS": 443}]'
+    #   alb.ingress.kubernetes.io/certificate-arn: "<acm-cert-arn>"
+spec:
+  # ingressClassName: <platform-ingress-class> # e.g. alb, gce-internal, nginx
+  rules:
+    - http:
+        paths:
+          - path: /metrics
+            pathType: Prefix
+            backend:
+              service:
+                name: nats-surveyor
+                port:
+                  number: 7777

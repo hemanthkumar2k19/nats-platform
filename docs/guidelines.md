@@ -19,7 +19,7 @@ Current baseline targets **dedicated `4 vCPU / 16 GB RAM` Dev worker nodes** wit
 | --- | --- | --- |
 | **Clustering** | Use `StatefulSet` (never `Deployment`) with odd size (`3` or `5`) and `podAntiAffinity`. | Already active (`replicas: 3`, hard anti-affinity). |
 | **Tenancy** | Isolate `$SYS` (admin telemetry) and app Accounts with explicit publish/subscribe ACLs; never grant `>` globally. | Active (`$SYS` + `ECOMMERCE`); add per-team accounts/ACLs as onboarded. |
-| **GitOps CRDs** | Enforce `replicas: 3` on durable streams and manage Streams/Consumers declaratively via NACK (`--control-loop`). | Active (`01-account.yaml`, `03-stream.yaml`, `04-consumer.yaml`). |
+| **GitOps CRDs** | Enforce `replicas: 3` on durable streams and manage Streams/Consumers declaratively via NACK (`--control-loop`). | Active (`nack-account.yaml`, `03-stream.yaml`, `04-consumer.yaml`). |
 | **Subjects & Payloads** | Keep messages small (`<= 1MB` default; use Object Store or S3 claim-check for large blobs) and subjects bounded (`~313 B`/subj RAM). | Active (`max_payload: 1MB`); avoid unbounded UUIDs in subjects. |
 | **Security Path** | Never store plaintext passwords in Git/ConfigMaps (`container.env` Secrets + `Account` Secret). | Now: Secrets + `ClusterIP` -> Stage: TLS/mTLS (`tlsCA`) -> Prod: `nsc` Operator/JWT. |
 

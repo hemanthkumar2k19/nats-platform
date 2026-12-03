@@ -55,6 +55,8 @@ service:
 #   relabelings: []
 #   metricRelabelings: []
 
+# Keep disabled: chart 0.20.12 renders deprecated networking.k8s.io/v1beta1 (fails on K8s 1.22+).
+# For external HTTP:7777 scraping, use deploy/k8s/nats-surveyor/nats-surveyor-ingress.yaml (v1) instead.
 # ingress:
 #   enabled: false
 #   annotations: {}

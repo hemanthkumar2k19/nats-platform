@@ -3,9 +3,14 @@
 ## 2026-12-03
 
 ### Added
+- Added `deploy/k8s/nats/nats-lb-values.yaml` as a platform-agnostic L4 `LoadBalancer` overlay exposing `TCP:4222` (keeping `8222` internal) with commented cloud annotation slots for AWS NLB, GCP ILB, and Azure internal LB.
+- Added `deploy/k8s/nats-surveyor/nats-surveyor-ingress.yaml` as a standalone `networking.k8s.io/v1` `Ingress` exposing `/metrics` on `HTTP:7777` (avoiding the deprecated `networking.k8s.io/v1beta1` Ingress template in `nats/surveyor` chart `0.20.12`).
 - Added `deploy/local/nats-local-values.yaml` carrying uncommented KIND overrides (`2Gi` `"standard"` PVC, `1Gi` `maxSize`, `1536MB` `ECOMMERCE.max_file`, `500m`/`512Mi` limits, `400MiB` `GOMEMLIMIT`, and `NodePort` `30222`/`30822`).
 
 ### Changed
+- Made `deploy/k8s/` and `README.md` self-contained for the separate Managed Kubernetes Dev repository by removing `deploy/local/`, KIND/`NodePort`, and `docs/` references from `README.md`, `deploy/k8s/nats/nats-values.yaml`, and `deploy/k8s/nack/03-stream.yaml`.
+- Wrapped `accounts.ECOMMERCE.jetstream.max_file` in `<< ... >>` in `deploy/k8s/nats/nats-values.yaml` (`<< 90GB >>`) and `deploy/local/nats-local-values.yaml` (`<< 1536MB >>`) so the `nats/nats` Helm chart emits unquoted size units into `nats.conf`.
+- Documented why `ingress.enabled` remains disabled in `deploy/k8s/nats-surveyor/nats-surveyor-values.yaml` (chart `0.20.12` renders deprecated `networking.k8s.io/v1beta1`), directing Kubernetes `1.22+` deployments to `deploy/k8s/nats-surveyor/nats-surveyor-ingress.yaml`.
 - Consolidated `docs/guidelines.md` and `docs/limits.md` into a single compact `docs/guidelines.md` covering enterprise NATS standards, dedicated `4 vCPU / 16 GB` + separate `100Gi` PV sizing (`72h` retention, `infra_calc.html` benchmarks, worst-case helper co-location math, proportional rules, Synadia memory-skew insights), operational best practices, and references.
 - Finalized `deploy/k8s/nats/nats-values.yaml`, `deploy/k8s/nack/nack-values.yaml`, and `deploy/k8s/nats-surveyor/nats-surveyor-values.yaml` around the 1-NATS-pod-per-node (`1000m`/`3000m` CPU, `4Gi`/`12Gi` RAM, `GOMEMLIMIT: "9600MiB"`, `100Gi` separate PV, `70Gi` `fileStore.maxSize`, `90GB` `ECOMMERCE.max_file`) + affinity-free lightweight helper headroom model (`50m`/`64Mi` -> `200m`/`128Mi`), keeping lightweight laptop defaults in `deploy/local/nats-local-values.yaml`.
 - Added container CPU/memory requests and limits across `nats-values.yaml`, `reloader.merge.resources`, `nack-values.yaml`, and `nats-surveyor-values.yaml`.
@@ -14,6 +19,9 @@
 - Defaulted `deploy/k8s/nats/nats-values.yaml` to Managed K8s-friendly `ClusterIP` service and empty `storageClassName` (with EKS `gp3` / GKE `premium-rwo` comments), moving KIND-specific overrides to `deploy/local/nats-local-values.yaml`.
 
 ### Documentation
+- Split the network section in `docs/deployment.md` into `Network Components` (naming `nats-client-nlb` and `nats-surveyor-alb`) and `Network Policies & Traffic Matrix` showing explicit `NLB/ALB -> ClusterIP Service -> Pods` hops.
+- Added the single-namespace `Network & Firewall Matrix` section (external `TCP:4222` / `HTTP:7777` boundaries, blocked `8222`, intra-cluster FYI flows, and unused cross-cluster ports) to `docs/deployment.md`.
+- Updated `README.md` and `docs/deployment.md` to document optional external ingress templates `deploy/k8s/nats/nats-lb-values.yaml` (`TCP:4222` L4 LoadBalancer overlay) and `deploy/k8s/nats-surveyor/nats-surveyor-ingress.yaml` (`HTTP:7777` `networking.k8s.io/v1` Ingress), plus Surveyor `ServiceAccount` details in `docs/deployment.md`.
 - Consolidated `Versions` and `Container Images Required` in `docs/deployment.md` into a single `Versions` table categorized by `Type` (`Helm Chart`, `Image`, `CLI`), preserving all pinned versions (`2.15.3`, `0.25.0`, `0.36.0`, `0.20.12`, `0.9.13`, `0.5.1`) and removing `kindest/node`.
 - Updated `deploy/local/local_setup.md` and `docs/deployment.md` to reflect `nats-local-values.yaml`, namespace-scoped NACK `Role`/`RoleBinding`, bounded quotas, and `docs/limits.md`.
 

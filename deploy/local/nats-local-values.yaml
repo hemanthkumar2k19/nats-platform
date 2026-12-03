@@ -16,7 +16,8 @@ config:
     accounts:
       ECOMMERCE:
         jetstream:
-          max_file: 1536MB
+          # Wrap size units in << ... >> so Helm renders them unquoted in nats.conf
+          max_file: << 1536MB >>
 
 container:
   env:

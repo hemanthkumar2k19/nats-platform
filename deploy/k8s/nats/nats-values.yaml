@@ -1,8 +1,7 @@
 # NATS Official Helm Chart Values (nats/nats)
 # Reference structure from: helm show values nats/nats (chart version 2.15.3)
 # Active settings below target a Managed Kubernetes Dev environment
-# (3 worker nodes: 4 vCPU, 16 GB RAM, 100 GB PVC budget per node; see docs/guidelines.md).
-# For local KIND testing, also pass -f deploy/local/nats-local-values.yaml.
+# (3 worker nodes: 4 vCPU, 16 GB RAM, 100 GB PVC budget per node).
 # Unused/optional master chart sections remain commented for reference.
 
 # ------------------------------------------------------------------------------
@@ -63,7 +62,6 @@ config:
         # Leave empty to use the Managed K8s cluster default StorageClass, or set:
         #   storageClassName: "gp3"         # EKS Dev
         #   storageClassName: "premium-rwo" # GKE Dev
-        # Local KIND uses "standard" and 2Gi via deploy/local/nats-local-values.yaml.
         storageClassName: ""
         # merge: {}
         # patch: []
@@ -131,10 +129,11 @@ config:
             password: << $NATS_SYS_PASSWORD >>
       ECOMMERCE:
         # Bounded per-account JetStream quota (accounts for R=3 replication across 3 nodes).
-        # 90GB cluster-wide = 30GB per node inside 70Gi fileStore.maxSize (see docs/guidelines.md).
+        # 90GB cluster-wide = 30GB per node inside 70Gi fileStore.maxSize.
+        # Wrap size units in << ... >> so Helm renders them unquoted in nats.conf.
         jetstream:
           max_memory: 0
-          max_file: 90GB
+          max_file: << 90GB >>
           max_streams: 10
           max_consumers: 50
         users:
@@ -187,9 +186,8 @@ container:
   # livenessProbe: {}
   # merge: {}
   # patch: []
-  # Managed K8s Dev sizing for dedicated NATS worker nodes (4 vCPU / 16 GB RAM; see docs/guidelines.md).
+  # Managed K8s Dev sizing for dedicated NATS worker nodes (4 vCPU / 16 GB RAM).
   # Reserves ~1 vCPU and ~4 GB per node for OS, kubelet, DaemonSets, reloader, NACK, and Surveyor.
-  # Local KIND overrides these down to 100m/256Mi -> 500m/512Mi in deploy/local/nats-local-values.yaml.
   resources:
     requests:
       cpu: 1000m
@@ -236,8 +234,8 @@ service:
   #   monitor:
   #     enabled: false
   # Defaults to ClusterIP for Managed K8s Dev.
-  # Local KIND NodePort (30222/30822) is defined in deploy/local/nats-local-values.yaml.
-  # For an internal cloud LoadBalancer instead of ClusterIP:
+  # To expose TCP:4222 via an internal cloud LoadBalancer, layer
+  # deploy/k8s/nats/nats-lb-values.yaml or configure merge.spec below:
   # merge:
   #   spec:
   #     type: LoadBalancer

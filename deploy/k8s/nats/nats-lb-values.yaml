@@ -1,0 +1,28 @@
+# Optional platform-agnostic LoadBalancer override for NATS Client Ingress (TCP:4222).
+# Keep deploy/k8s/nats/nats-values.yaml at ClusterIP when all clients run inside
+# the same Kubernetes cluster. Layer this file only when external/VPC clients
+# must reach NATS on port 4222:
+#   helm upgrade --install nats nats/nats -n nats --version 2.15.3 \
+#     -f deploy/k8s/nats/nats-values.yaml \
+#     -f deploy/k8s/nats/nats-lb-values.yaml --wait
+
+service:
+  merge:
+    metadata:
+      annotations: {}
+        # Add your cloud/platform internal L4 LoadBalancer annotations from SRE here:
+        # AWS EKS (Internal NLB):
+        #   service.beta.kubernetes.io/aws-load-balancer-type: "external"
+        #   service.beta.kubernetes.io/aws-load-balancer-nlb-target-type: "ip"
+        #   service.beta.kubernetes.io/aws-load-balancer-scheme: "internal"
+        # GCP GKE (Internal L4 LB):
+        #   networking.gke.io/load-balancer-type: "Internal"
+        # Azure AKS (Internal LB):
+        #   service.beta.kubernetes.io/azure-load-balancer-internal: "true"
+    spec:
+      type: LoadBalancer
+      ports:
+        # Expose client port 4222 only; keep monitoring port 8222 internal.
+        - name: nats
+          port: 4222
+          targetPort: 4222
