@@ -98,6 +98,8 @@ namespaced: true
 # podAnnotations: {}
 # securityContext: {}
 # containerSecurityContext: {}
+# No pod affinity/anti-affinity: lightweight helper pod schedules freely into
+# the ~1 vCPU / ~4 GB node headroom left beside 1-per-node NATS pods.
 # affinity: {}
 # nodeSelector: {}
 # tolerations: []

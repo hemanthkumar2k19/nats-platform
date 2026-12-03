@@ -1,7 +1,9 @@
 # NATS Official Helm Chart Values (nats/nats)
-# Reference structure from: helm show values nats/nats (chart appVersion 2.15.3)
-# Active settings for this 3-node JetStream + Multi-Tenancy demo are uncommented;
-# unused/optional chart sections remain commented for reference.
+# Reference structure from: helm show values nats/nats (chart version 2.15.3)
+# Active settings below target a Managed Kubernetes Dev environment
+# (3 worker nodes: 4 vCPU, 16 GB RAM, 100 GB PVC budget per node; see docs/guidelines.md).
+# For local KIND testing, also pass -f deploy/local/nats-local-values.yaml.
+# Unused/optional master chart sections remain commented for reference.
 
 # ------------------------------------------------------------------------------
 # Global & Common Options
@@ -56,6 +58,7 @@ config:
       # dir: /data
       pvc:
         enabled: true
+        # Provisioned from a separate Kubernetes storage/PV quota (not the 100GiB node OS disk).
         size: 100Gi
         # Leave empty to use the Managed K8s cluster default StorageClass, or set:
         #   storageClassName: "gp3"         # EKS Dev
@@ -128,7 +131,7 @@ config:
             password: << $NATS_SYS_PASSWORD >>
       ECOMMERCE:
         # Bounded per-account JetStream quota (accounts for R=3 replication across 3 nodes).
-        # 90GB cluster-wide = 30GB per node inside 70Gi fileStore.maxSize (see docs/limits.md).
+        # 90GB cluster-wide = 30GB per node inside 70Gi fileStore.maxSize (see docs/guidelines.md).
         jetstream:
           max_memory: 0
           max_file: 90GB
@@ -167,8 +170,8 @@ container:
   # Passwords are sourced from K8s Secret nats-auth-secret rather than stored
   # plaintext in Helm values or the rendered nats-config ConfigMap.
   env:
-    # Go soft memory limit (~78% of 2Gi container limit) so GC runs before OOMKill
-    GOMEMLIMIT: "1600MiB"
+    # Go soft memory limit (~78% of 12Gi container limit) so GC runs before OOMKill
+    GOMEMLIMIT: "9600MiB"
     NATS_SYS_PASSWORD:
       valueFrom:
         secretKeyRef:
@@ -184,13 +187,16 @@ container:
   # livenessProbe: {}
   # merge: {}
   # patch: []
+  # Managed K8s Dev sizing for dedicated NATS worker nodes (4 vCPU / 16 GB RAM; see docs/guidelines.md).
+  # Reserves ~1 vCPU and ~4 GB per node for OS, kubelet, DaemonSets, reloader, NACK, and Surveyor.
+  # Local KIND overrides these down to 100m/256Mi -> 500m/512Mi in deploy/local/nats-local-values.yaml.
   resources:
     requests:
-      cpu: 500m
-      memory: 1Gi
+      cpu: 1000m
+      memory: 4Gi
     limits:
-      cpu: 2000m
-      memory: 2Gi
+      cpu: 3000m
+      memory: 12Gi
 
 reloader:
   # enabled: true
@@ -198,6 +204,7 @@ reloader:
   #   repository: natsio/nats-server-config-reloader
   #   tag: 0.25.0
   # env: {}
+  # Lightweight config-file watcher only (~10 MB idle); does not scale with node size.
   merge:
     resources:
       requests:
@@ -249,7 +256,7 @@ podTemplate:
   # topologySpreadConstraints: {}
   merge:
     spec:
-      # Enforce strict 1-pod-per-node scheduling across the 3 KIND worker nodes.
+      # Enforce strict 1-pod-per-node scheduling across 3 Kubernetes worker nodes.
       # Scoped to component: nats so helper pods do not block NATS server pods.
       affinity:
         podAntiAffinity:
@@ -277,7 +284,7 @@ podTemplate:
 #   enabled: false
 
 # ------------------------------------------------------------------------------
-# NATS Box (Disabled since nats CLI is used directly from Mac host)
+# NATS Box (Disabled since operators use nats CLI from workstation/CI)
 # ------------------------------------------------------------------------------
 natsBox:
   enabled: false

@@ -1,90 +1,94 @@
-# NATS Enterprise Deployment & Operations Guidelines
+# NATS Enterprise Guidelines, Sizing & Limits
 
-Compact reference for Platform Teams deploying and operating NATS + JetStream on Kubernetes, synthesized from official NATS (`docs.nats.io`) and Synadia (`docs.synadia.com`) guidance.
+Single compact reference for Platform Teams deploying and operating a **3-node NATS JetStream (`R=3`)** cluster on Kubernetes, synthesizing empirical benchmarks ([infra_calc.html](../infra_calc.html)), official NATS docs (`docs.nats.io`), and Synadia production guidance (`docs.synadia.com`).
 
-Current repo scope starts with a **Dev baseline** (3-node JetStream, static `nats.conf` user/password auth, NACK CRDs) and scales toward **Production** (TLS/mTLS -> Decentralized Operator/JWT Auth -> automated observability and DR). Items marked **[Start in Dev]** should be enforced from day one so applications do not build unsafe assumptions before reaching production.
-
----
-
-## 1. Standard Practices
-
-| Area | Standard Practice | Action Now (Dev) vs Later (Prod) |
-|---|---|---|
-| **Topology** | Run NATS in a `StatefulSet` (never `Deployment`) with an **odd** cluster size (`3` or `5` pods) so JetStream Raft maintains clear quorum. | **[Start in Dev]** Keep `replicas: 3` and hard `podAntiAffinity` (1 NATS pod per worker node). |
-| **Storage** | Use dedicated fast `ReadWriteOnce` SSD/NVMe block storage for JetStream `fileStore`. Never use `ReadWriteMany` (NFS/EFS) for Raft WAL/stores. | **[Start in Dev]** Override `storageClassName` (`gp3` on EKS, `premium-rwo` on GKE -- see [docs/notes.md](notes.md)). |
-| **Account Isolation** | Isolate workloads into separate NATS Accounts (plus `$SYS` for cluster telemetry). Never share one app account across unrelated teams or grant wildcard `>` globally. | **[Start in Dev]** Separate `$SYS` and app accounts (`ECOMMERCE`) with explicit publish/subscribe ACLs. |
-| **JetStream Defaults** | Enable explicit stream replication (`replicas: 3`) for durable data (`R=1` is single-node only). Manage Streams/Consumers declaratively via **NACK CRDs**, not ad-hoc CLI changes. | **[Start in Dev]** Enforce `replicas: 3` and NACK `--control-loop` GitOps flow. |
-| **Subject & Payload Design** | Keep messages small (< 1 MiB default) and subjects bounded/hierarchical (`domain.entity.action`). Use Object Store or claim-check (S3/blob URL) for large blobs. | **[Start in Dev]** Keep default `max_payload: 1MB`; avoid unbounded dynamic tokens (like UUIDs) in subjects if millions of unique subjects are indexed. |
-| **Security Progression** | Never keep plaintext passwords in Git/ConfigMaps. Progress cleanly: K8s Secret env injection (Dev) -> TLS/mTLS (Shared/Stage) -> Decentralized Operator/JWT (`nsc`) for multi-tenant self-service (Prod). | **[Start in Dev]** Use `container.env` Secret injection now; enable `config.nats.tls`, `config.cluster.tls`, and `tlsCA` before Prod. |
+Current baseline targets **dedicated `4 vCPU / 16 GB RAM` Dev worker nodes** with a **separate `100Gi` PV quota** (`nats-values.yaml`), while lightweight laptop testing uses [nats-local-values.yaml](../deploy/local/nats-local-values.yaml). For future capacity changes, apply the **Proportional Rule** columns.
 
 ---
 
-## 2. Limits to Enforce & Recommendations
+## 1. Topology, Placement & Standard Practices
 
-### 2.1 Server, Connection & Memory Guardrails (`nats.conf` / Container)
+- **Placement & Headroom**: `1` NATS pod per worker node via hard `podAntiAffinity` (`1000m`/`4Gi` req -> `3000m`/`12Gi` limit). Lightweight helpers (`nack`, `nats-surveyor`, optional future `otel-collector`) have **no pod affinity** and float into the remaining `~1 vCPU / ~4 GB` node headroom.
+- **Storage Isolation**: `100Gi` JetStream PVCs (`300Gi` total) come from a dedicated PV quota (`gp3` on EKS, `premium-rwo` on GKE -- see [notes.md](notes.md)), separate from each node's `100GiB` OS/kubelet/image disk. Never use `ReadWriteMany` (NFS/EFS) for JetStream `fileStore`.
+- **`infra_calc.html` `72h` Capacity Envelope** (`1,120 B` avg msg = `1024 B` payload + `64 B` header + `32 B` framing, `+30%` headroom):
+  - **Light Dev (`50` avg JS/s, `150` pk)**: `98 mCPU`, `247 MB` RAM, **`20.7 GB` disk/node** (`62.2 GB` cluster).
+  - **Standard Dev (`200` avg JS/s, `600` pk)**: `161 mCPU`, `290 MB` RAM, **`82.9 GB` disk/node** (`248.8 GB` cluster).
+  - **Max `100 GB`/node ceiling @ `72h`**: **`~241` avg JS/s** (`723` pk), `<= 2.3 MB/s` write BW (well within `gp3` `3,000` IOPS / `125 MB/s`); free host RAM serves reads via **OS Page Cache**.
 
-| Limit / Setting | Default | Recommendation & Why |
-|---|---|---|
-| `GOMEMLIMIT` + Pod Memory Limits | Unset | **[Start in Dev]** Set container `resources.requests/limits` and set `GOMEMLIMIT` to ~80-90% of container memory limit so Go GC reclaims memory before Kubernetes triggers an `OOMKill` (unconfigured JetStream memory store caps at 75% RAM or `GOMEMLIMIT`). |
-| `max_payload` | `1MB` | Keep at `1MB` (hard max `64MB`, maintainers advise `<= 8MB`) to avoid TCP/route buffer bloat and memory fragmentation. Must be `<= max_pending`. |
-| `max_pending` | `64MB` | Keep at least `>= max_payload` (recommended `>= 10x` peak message size). Protects the broker from slow consumers: clients exceeding this buffer are disconnected as slow consumers. |
-| `max_connections` | `64K` (global) | Set explicit per-account/server connection limits in multi-tenant clusters so one leaking service cannot exhaust server file descriptors. |
-| `max_subscriptions` | `0` (unlimited) | Cap per-connection/account subscriptions in shared clusters to stop subscription leaks from exhausting routing/trie memory. |
-| `max_control_line` | `4KB` | Keep `4KB` default to limit oversized `SUB`/protocol lines. |
-| `write_deadline` / `ping_interval` | `10s` / `2m` | Enforce cluster/route `write_deadline` (e.g. `2s`-`10s`) and keepalive `ping_interval` so stalled network peers are detected and dropped quickly. |
-| Open File Descriptors (`LimitNOFILE`) | Node OS default | In production, ensure worker nodes/runtime allow high FD limits (official guidance recommends `800000` for high-connection/stream nodes; JetStream uses ~2 FDs per stream plus sockets). |
-
-### 2.2 JetStream Server & Account Quotas
-
-| Limit / Setting | Guidance & Why |
-|---|---|
-| `max_memory_store` & `max_file_store` | Explicitly set `maxSize` (`fileStore` / `memoryStore`) below PVC size (leave ~20-25% headroom for Raft WAL, snapshots, and metadata). On containers, unconfigured `fileStore` defaults to 75% of the mounted volume. Wait-free disk exhaustion stops Raft writes (`ENOSPC`). |
-| **Account JetStream Quotas** | **Never leave accounts unlimited in shared/prod clusters.** Enforce per-account `max_storage`, `max_memory`, `max_streams`, and `max_consumers` (in `nats.conf` or Account JWT) so one runaway tenant cannot fill cluster disk and break other accounts. |
-| **R3 Storage Multiplier** | Every `replicas: 3` stream consumes **3x** its `max_bytes` across cluster disks (`3 x stream_size` against total/account storage reservations). Plan PVC size and account storage quotas accordingly. |
-
-### 2.3 Stream & Consumer Guardrails (App / NACK CRD Enforced)
-
-| Limit / Setting | Recommendation & Why |
-|---|---|
-| Stream Retention (`max_bytes`, `max_age`, `max_msgs`) | **[Start in Dev]** **Never deploy unbounded streams** (`max_bytes: -1`, `max_msgs: -1`, `max_age: 0`). Always set at least `max_bytes` and/or `max_age` with `discard: old` (or `new` when backpressuring publishers is desired) so disk cannot fill indefinitely. |
-| `replicas` | `3` for durable production streams (`1` only for ephemeral/disposable dev data). |
-| `duplicate_window` | Default `2m`; keep tight (`2m` or less unless required) because deduplication tracking uses server RAM proportional to message rate inside the window. |
-| Consumer `max_ack_pending` | Set explicitly (e.g. `1000` or sized to worker concurrency). Acts as pull/push backpressure and prevents unacked delivery memory buildup. |
-| Consumer `ack_wait` & `max_deliver` | **[Start in Dev]** Always set `max_deliver` (e.g. `5`-`10`) and realistic `ack_wait` (or use `InProgress` heartbeats for long jobs) so poison messages do not retry infinitely; route max-delivery advisories to DLQ/alerts. |
+| Area | Standard Practice | Dev Baseline -> Prod Evolution |
+| --- | --- | --- |
+| **Clustering** | Use `StatefulSet` (never `Deployment`) with odd size (`3` or `5`) and `podAntiAffinity`. | Already active (`replicas: 3`, hard anti-affinity). |
+| **Tenancy** | Isolate `$SYS` (admin telemetry) and app Accounts with explicit publish/subscribe ACLs; never grant `>` globally. | Active (`$SYS` + `ECOMMERCE`); add per-team accounts/ACLs as onboarded. |
+| **GitOps CRDs** | Enforce `replicas: 3` on durable streams and manage Streams/Consumers declaratively via NACK (`--control-loop`). | Active (`01-account.yaml`, `03-stream.yaml`, `04-consumer.yaml`). |
+| **Subjects & Payloads** | Keep messages small (`<= 1MB` default; use Object Store or S3 claim-check for large blobs) and subjects bounded (`~313 B`/subj RAM). | Active (`max_payload: 1MB`); avoid unbounded UUIDs in subjects. |
+| **Security Path** | Never store plaintext passwords in Git/ConfigMaps (`container.env` Secrets + `Account` Secret). | Now: Secrets + `ClusterIP` -> Stage: TLS/mTLS (`tlsCA`) -> Prod: `nsc` Operator/JWT. |
 
 ---
 
-## 3. Operational Best Practices
+## 2. Enforced Limits, Sizing Math & Proportional Rules
 
-### 3.1 Safe Upgrades, Scaling & Node Maintenance
-- **Lame Duck Mode (LDM) + `terminationGracePeriodSeconds`**: Keep `lameDuckGracePeriod + lameDuckDuration + 20s <= terminationGracePeriodSeconds` (current baseline: `10s + 30s + 20s = 60s`) so clients drain and reconnect to healthy peers before SIGKILL.
-- **PodDisruptionBudget (PDB)**: Keep `maxUnavailable: 1` (chart default when enabled) on a 3-node cluster so Cluster Autoscaler or K8s node upgrades never evict two brokers simultaneously and break Raft quorum.
-- **Headroom & Scaling Rules**: Overprovision CPU by **20-30%** over steady-state to absorb Raft catchup and TLS reconnect spikes if one node fails. Scale out **worker nodes before scaling** `config.cluster.replicas` (because of hard `podAntiAffinity`), and remember changing PVC sizes on an existing `StatefulSet` requires patching PVCs and recreating the StatefulSet with `--cascade=orphan`.
+### 2.1 Compute, Memory & `GOMEMLIMIT`
 
-### 3.2 Observability & Alerting
-- **Split Always-On vs Deep Diagnostics**:
-  - `monitor` (`8222`) + `prometheus-nats-exporter` (enable `promExporter` before Prod): scrape `/varz`, `/jsz`, `/connz`, `/routez` continuously for dashboards and alerts.
-  - `profiling` (`65432`): keep `enabled: false` normally; turn on temporarily via `kubectl port-forward` for heap/CPU/goroutine forensics.
-- **Must-Have Production Alerts**:
-  1. Disk usage (`fileStore` > 75-80% of PVC or `maxSize`) -- **critical** before `ENOSPC` halts JetStream.
-  2. Memory usage vs `GOMEMLIMIT` / container limit (> 80%) and slow-consumer disconnects.
-  3. JetStream Raft health: missing meta-leader, stream/consumer replicas offline (`< 3`), or quorum loss.
-  4. Consumer lag / `num_ack_pending` approaching `max_ack_pending` (> 80%), stalled `last_ack`, and `$JS.EVENT.ADVISORY.CONSUMER.MAX_DELIVERIES.*`.
+Reserve `~1 vCPU` and `~4 GB` per `4 vCPU / 16 GB` node for OS, `kubelet`, DaemonSets, `reloader`, `nack`, and `nats-surveyor`:
 
-### 3.3 Backup, Recovery & Security Hardening Roadmap
-- **GitOps + Snapshots**: Keep NACK CRDs (`Account`, `Stream`, `Consumer`) in Git for config recovery, and run scheduled `nats stream backup` / `nats stream restore` jobs to object storage (S3/GCS) for data recovery (Raft protects against node loss, not accidental `stream purge` or delete).
-- **Preventive Controls**: Enable `preventDelete: true` / `preventUpdate: true` on critical NACK `Stream` CRDs in Prod so accidental CR deletion does not wipe production streams.
-- **Phased Hardening from Current Dev Baseline**:
-  1. **Now (Dev)**: `nats.conf` user/password via `container.env` Secrets + scoped ACLs + bounded CRDs (`maxAge`, `maxMsgs`, `maxDeliver`, `replicas: 3`).
-  2. **Next (Shared / Staging)**: Enable `config.nats.tls` + `config.cluster.tls` + `tlsCA` (`verify: true` mTLS), enable `promExporter`, set `GOMEMLIMIT` + `resources`, and switch Service from `NodePort` to `ClusterIP`/internal LB.
-  3. **Production / Multi-Tenant**: Adopt Operator/JWT decentralized auth (`nsc` + `config.resolver` full sync + per-account JetStream limits) and external secret/PKI automation (`cert-manager`, External Secrets Operator).
+| Component / Setting | Managed K8s Dev (`nats-values.yaml`) | KIND Override (`nats-local-values.yaml`) | Proportional Rule (Future Re-Sizing) | Rationale |
+| --- | --- | --- | --- | --- |
+| `nats` CPU req / limit | `1000m` / `3000m` | `100m` / `500m` | `25%` node vCPU req / `75%` node vCPU limit (`>= +30%` over steady demand) | Prevents CFS throttling during Raft catchup, TLS, and reconnect bursts while protecting node OS/system pods. |
+| `nats` Memory req / limit | `4Gi` / `12Gi` | `256Mi` / `512Mi` | `25%` node RAM req / `75%` node RAM limit (size for worst-case leader) | Covers `infra_calc` (`128 MB` base + `~7.29 MB`/consumer + `~313 B`/subj), Meta/Stream leader skew, and cgroup v2 page cache. |
+| `GOMEMLIMIT` | `"9600MiB"` (`~78%` of `12Gi`) | `"400MiB"` (`~78%` of `512Mi`) | **`75% - 80%` of container `limits.memory`** | Forces Go GC inside the container cgroup before Linux `OOMKill` (`Exit 137`); caps auto-sized JS memory store. |
+| `reloader` sidecar | `10m`/`50m` CPU, `32Mi`/`64Mi` RAM | Inherited | Fixed small footprint | Idle file watcher (`SIGHUP` on `nats.conf` change); needed for `LimitRange` compliance. |
+| `nack` controller | `50m`/`200m` CPU, `64Mi`/`128Mi` RAM | Inherited | Fixed (`100m`/`256Mi` if `> 200` CRDs) | No pod affinity; floats into node headroom (`--namespace=nats`). |
+| `nats-surveyor` | `50m`/`200m` CPU, `64Mi`/`128Mi` RAM | Inherited | Fixed (`256Mi` if hundreds of accounts) | No pod affinity; polls `$SYS` (`expectedServers=3`) on scrape. |
+
+- **Worst-Case Single-Node Co-location (`nats` + `reloader` + `nack` + `surveyor` [+ future `otel-collector` `100m/250m`, `128Mi/256Mi`])**:
+  - **Requests**: `~1.11 - 1.21 vCPU`, `~4.15 - 4.28 Gi` (schedules cleanly inside node `Allocatable`).
+  - **Limits**: `~3.45 - 3.70 vCPU`, `~12.31 - 12.56 Gi` (leaves `~3.4 - 3.7 GB` + OS CPU headroom).
+
+### 2.2 JetStream Storage & Account Quotas (`R=3` 3x Accounting)
+
+```text
+Per-Node Block PVC (separate PV quota): 100Gi
+  |-- fileStore.maxSize: 70Gi (70% of PVC; 30% cushion for Raft WAL, snapshots, compaction)
+  |-- 3-Node Cluster Capacity: 3 x 70Gi = 210Gi
+        |-- Account ECOMMERCE max_file: 90GB (= 30GB/node @ R3, ~43% of node capacity)
+              |-- Sample ORDERS (maxBytes: 256MiB portable; up to 10GiB -> 30GiB @ R3 in Dev)
+```
+
+| Limit / Setting | Managed K8s Dev | KIND Override | Proportional Rule | Rationale |
+| --- | --- | --- | --- | --- |
+| `fileStore.pvc.size` | `100Gi` / pod (`300Gi` total) | `2Gi` (`"standard"`) | `avg JS B/s x retention + 30%` (`infra_calc`) | Dedicated RWO SSD block disk; separate from node OS disk. |
+| `fileStore.maxSize` | `70Gi` / pod | `1Gi` / pod | **`70%` of PVC size** | Leaves 30% cushion; hitting 100% triggers `ENOSPC` and halts JetStream writes. |
+| Account `max_file` (`ECOMMERCE`) | `90GB` (`30GB`/node @ R3) | `1536MB` | `sum(accounts) <= 3 x maxSize x 0.85` | **Never leave accounts unlimited**; caps single-tenant blast radius across `R=3`. |
+| Account `max_memory` (`ECOMMERCE`) | `0` | `0` | `0` unless RAM streams needed (`<= 50% GOMEMLIMIT`) | Forces durable streams onto disk rather than Go heap. |
+| Account `max_streams` / `max_consumers` | `10` / `50` | `10` / `50` | Keep `max_consumers x 10.4 MB <= 75% GOMEMLIMIT` | Bounds Raft metadata RAM and open FDs (`~2` FDs per stream). |
+
+### 2.3 Stream, Consumer & Protocol Guardrails
+
+| Setting | Baseline / Default | Rule & Why |
+| --- | --- | --- |
+| Stream retention & `maxBytes` | `maxAge: 72h`, `maxBytes: 256MiB` (`03-stream.yaml` portable sample; raise e.g. `10GiB` in Dev), `discard: old`, `replicas: 3` | **Never deploy unbounded streams** (`-1`/`0`). `maxMsgs` alone is unsafe against `1MB` `max_payload` (`10k x 1MB = 10GB`); explicit `maxBytes` enforces a hard cap, and `maxMsgs` must fit `avg/s x 72h` (or `-1`). |
+| Stream `duplicateWindow` | `2m` server default (`1s`-`30s` if unused/external) | Dedup tables live in **leader RAM** for the full window; shrink window to minimize leader heap bloat. |
+| Consumer lifecycle & flow | Durable (`order-processor`), `ackWait: 30s`, `maxDeliver: 5`, `maxAckPending: 1000` | Avoid short-lived consumer churn and unneeded `deliverPolicy: all` scans; `maxDeliver` stops poison-pill loops; `maxAckPending` applies backpressure. |
+| Broker protocol limits | `max_payload: 1MB`, `max_pending: 64MB`, `max_connections: 64K`, `max_subscriptions: 0`, `write_deadline: 10s`, `ping_interval: 2m` | Keep `max_pending >= max_payload` (`>= 10x` peak payload) to drop slow consumers; cap `max_connections`/`max_subscriptions` per account in shared prod clusters; set worker `LimitNOFILE=800000` for high-FD prod nodes. |
+| `infra_calc` per-stream ceilings | `<= 7,000` msgs/s/stream write, `<= 10,000` ACKs/s/stream, `<= 8 KiB` socket bloat warn | Shard subjects across multiple streams before hitting per-stream Raft fsync serialization limits. |
 
 ---
 
-## Official References
+## 3. Operations, Leader Memory Skew & Security
+
+- **Graceful Upgrades & Scaling**: Keep `lameDuckGracePeriod (10s) + lameDuckDuration (30s) + 20s <= terminationGracePeriodSeconds (60s)` with `PodDisruptionBudget maxUnavailable: 1`. Add worker nodes before scaling `replicas`, and note PVC expansion on an existing StatefulSet requires patching PVCs and recreating the StatefulSet with `--cascade=orphan`.
+- **JetStream Leader Memory Skew (Synadia)**: Meta-Leader and Stream Leaders can consume **several times more RAM** than followers due to `2m` dedup tables, `FileStore` read caches, and full-stream scans (`deliverPolicy: all`). Size `limits.memory` / `GOMEMLIMIT` for the **worst-case leader**, prefer durable scoped consumers, and use `config.profiling.enabled: true` (`port 65432` via `kubectl port-forward`) for `pprof` heap triage.
+- **Observability & Alerts**: Scrape `nats-surveyor` (`ClusterIP :7777/metrics`, optional OTel Collector OTLP handoff); keep `8222` internal. Alert on: `fileStore > 75-80%`, `GOMEMLIMIT > 80%`, slow-consumer disconnects, missing Raft meta-leader / offline replicas (`< 3`), `num_ack_pending > 80%`, stalled `last_ack`, and `$JS.EVENT.ADVISORY.CONSUMER.MAX_DELIVERIES.*`.
+- **Backup & Hardening**: Keep NACK CRDs in Git, schedule `nats stream backup`/`restore` to S3/GCS, and enable `preventDelete: true` / `preventUpdate: true` on Prod `Stream` CRDs. Phased path: Dev (Secret env + `ClusterIP` + limits) -> Stage (`TLS/mTLS` + `ServiceMonitor`/OTel) -> Prod (`nsc` Operator/JWT + ESO/cert-manager).
+
+---
+
+## References
 
 - NATS Server Configuration & Limits: https://docs.nats.io/running-a-nats-service/configuration
-- NATS Production & Sizing / Lame Duck Mode: https://docs.nats.io/running-a-nats-service/nats_admin/lame_duck_mode
-- NATS Securing NATS (TLS & Decentralized Auth): https://docs.nats.io/running-a-nats-service/configuration/securing_nats/tls
-- NATS JetStream Concepts & Operations: https://docs.nats.io/nats-concepts/jetstream
-- Synadia Platform & JetStream Best Practices: https://docs.synadia.com
+- NATS JetStream Resource Management (`GOMEMLIMIT`, `max_file_store`): https://docs.nats.io/running-a-nats-service/configuration/resource_management
+- NATS Lame Duck Mode: https://docs.nats.io/running-a-nats-service/nats_admin/lame_duck_mode
+- Synadia Production Readiness & Account/Stream Sizing: https://docs.synadia.com
+- Synadia Blog -- Understanding JetStream Memory Usage Patterns: https://www.synadia.com/blog/nats-jetstream-high-ram-usage
+- Go Runtime `GOMEMLIMIT`: https://pkg.go.dev/runtime
+- Empirical Benchmark Model: [infra_calc.html](../infra_calc.html)

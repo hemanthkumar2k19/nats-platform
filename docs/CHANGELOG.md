@@ -4,10 +4,10 @@
 
 ### Added
 - Added `deploy/local/nats-local-values.yaml` carrying uncommented KIND overrides (`2Gi` `"standard"` PVC, `1Gi` `maxSize`, `1536MB` `ECOMMERCE.max_file`, `500m`/`512Mi` limits, `400MiB` `GOMEMLIMIT`, and `NodePort` `30222`/`30822`).
-- Added `docs/limits.md` shaped around the `4 vCPU / 16 GB RAM / 100 GB` per-node Dev baseline (`72h` retention, `infra_calc.html` benchmark ratios, proportional scaling rules, starter/KIND comparison, Synadia JetStream memory-skew/dedup review, and NATS/Synadia references).
 
 ### Changed
-- Finalized `deploy/k8s/nats/nats-values.yaml` to match the Managed K8s Dev baseline (`500m`/`2000m` CPU, `1Gi`/`2Gi` RAM, `GOMEMLIMIT: "1600MiB"`, `100Gi` PVC, `70Gi` `fileStore.maxSize`, `90GB` `ECOMMERCE.max_file`) while keeping lightweight laptop defaults in `deploy/local/nats-local-values.yaml`.
+- Consolidated `docs/guidelines.md` and `docs/limits.md` into a single compact `docs/guidelines.md` covering enterprise NATS standards, dedicated `4 vCPU / 16 GB` + separate `100Gi` PV sizing (`72h` retention, `infra_calc.html` benchmarks, worst-case helper co-location math, proportional rules, Synadia memory-skew insights), operational best practices, and references.
+- Finalized `deploy/k8s/nats/nats-values.yaml`, `deploy/k8s/nack/nack-values.yaml`, and `deploy/k8s/nats-surveyor/nats-surveyor-values.yaml` around the 1-NATS-pod-per-node (`1000m`/`3000m` CPU, `4Gi`/`12Gi` RAM, `GOMEMLIMIT: "9600MiB"`, `100Gi` separate PV, `70Gi` `fileStore.maxSize`, `90GB` `ECOMMERCE.max_file`) + affinity-free lightweight helper headroom model (`50m`/`64Mi` -> `200m`/`128Mi`), keeping lightweight laptop defaults in `deploy/local/nats-local-values.yaml`.
 - Added container CPU/memory requests and limits across `nats-values.yaml`, `reloader.merge.resources`, `nack-values.yaml`, and `nats-surveyor-values.yaml`.
 - Bounded `ECOMMERCE` account JetStream quotas (`max_memory: 0`, `max_file: 90GB`, `max_streams: 10`, `max_consumers: 50`) in `deploy/k8s/nats/nats-values.yaml` and added `maxBytes: 268435456` (`256MiB`, portable across KIND and Managed K8s Dev) to `deploy/k8s/nack/03-stream.yaml`.
 - Enabled namespace-scoped NACK RBAC (`namespaced: true`) in `deploy/k8s/nack/nack-values.yaml` (`Role`/`RoleBinding` inside namespace `nats`).

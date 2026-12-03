@@ -3,7 +3,7 @@
 1. Helm Charts (`nats/nats`, `nats/surveyor`, `nats/nack`): https://github.com/nats-io/k8s and https://github.com/nats-io/nack
 2. Standard Kubernetes deployment runbook (SRE & Platform Teams): [README.md](../README.md)
 3. Local KIND cluster setup guide: [deploy/local/local_setup.md](../deploy/local/local_setup.md)
-4. Cloud StorageClass recommendations and limit rationale: [docs/notes.md](notes.md) and [docs/limits.md](limits.md)
+4. Cloud StorageClass recommendations and sizing/limit guidelines: [docs/notes.md](notes.md) and [docs/guidelines.md](guidelines.md)
 
 ---
 
@@ -96,14 +96,14 @@ flowchart TD
 
 | Kubernetes Object | Resource Name | Purpose | Notes |
 | --- | --- | --- | --- |
-| StatefulSet | nats | Runs 3 NATS broker pods with config reloader sidecars | Replicas 3, max 1 pod per node via podAntiAffinity, LDM preStop 10s + 30s, termination grace 60s, CPU 500m/2000m, RAM 1Gi/2Gi, GOMEMLIMIT 1600MiB (scaled down on KIND). |
+| StatefulSet | nats | Runs 3 NATS broker pods with config reloader sidecars | Replicas 3, max 1 pod per node via podAntiAffinity, LDM preStop 10s + 30s, termination grace 60s, CPU 1000m/3000m, RAM 4Gi/12Gi, GOMEMLIMIT 9600MiB (scaled down on KIND). |
 | Service | nats | Client and monitoring entrypoint | ClusterIP by default for Managed K8s; NodePort 4222 to 30222 and 8222 to 30822 via deploy/local/nats-local-values.yaml for KIND. |
 | Service | nats-headless | Internal pod DNS and cluster peer discovery | ClusterIP None; exposes ports 4222, 8222, and 6222 for routes and Raft; publishes unready pods. |
 | ConfigMap | nats-config | Stores generated static nats.conf | Mounted at /etc/nats-config/nats.conf; defines $SYS and bounded ECOMMERCE quotas (max_file 90GB, 1536MB on KIND) using env var passwords. |
-| PersistentVolumeClaim | nats-js-nats-0, nats-js-nats-1, nats-js-nats-2 | Durable JetStream FileStore WAL and R3 replicas | Created via volumeClaimTemplates (100Gi, cluster default or gp3/premium-rwo, maxSize 70Gi; 2Gi standard / 1Gi maxSize on KIND, mounted at /data). |
+| PersistentVolumeClaim | nats-js-nats-0, nats-js-nats-1, nats-js-nats-2 | Durable JetStream FileStore WAL and R3 replicas | Provisioned from separate PV quota (separate from 100GiB node OS disk): 100Gi, cluster default or gp3/premium-rwo, maxSize 70Gi; 2Gi standard / 1Gi maxSize on KIND, mounted at /data. |
 | PodDisruptionBudget | nats | Protects Raft quorum during voluntary node drains | Created by chart default with maxUnavailable 1; NATS chart creates no ServiceAccount (uses namespace default). |
 | Secret | nats-auth-secret | Holds server account passwords (sys-password, orders-password) | Created out-of-band; injected via container.env into NATS pods and NATS_SURVEYOR_PASSWORD into Surveyor. |
-| Deployment | nack | Reconciles JetStream CRDs into NATS via $JS.API.> | 1 replica (container jsc 0.25.0); runs -crd-connect, --control-loop, --namespace=nats, and --sync-interval=15s with resource limits. |
+| Deployment | nack | Reconciles JetStream CRDs into NATS via $JS.API.> | 1 replica (container jsc 0.25.0); runs -crd-connect, --control-loop, --namespace=nats, and --sync-interval=15s; 50m/64Mi -> 200m/128Mi, no pod affinity (shares node headroom). |
 | ServiceAccount | jetstream-controller | Kubernetes identity for the NACK controller pod | Created by NACK chart in namespace nats; bound to deployment nack. |
 | Role | jetstream-controller-role | Grants namespace-scoped watch and reconcile permissions for NACK | Allows events, secret reads, and CRUD on jetstream.nats.io resources and statuses inside namespace nats (namespaced: true). |
 | RoleBinding | jetstream-controller-role-binding | Binds NACK ServiceAccount to its Role | Scoped to namespace nats so no cluster-wide ClusterRole permissions are required. |
@@ -112,7 +112,7 @@ flowchart TD
 | Account | ecommerce-account | Connection profile for NACK JetStream resources | Targets nats://nats:4222 using orders-client-auth Secret; must be Ready before Stream and Consumer. |
 | Stream | orders-stream | Declarative ORDERS stream (subjects orders.*) | File storage, replicas 3, maxBytes 268435456 (256MiB), maxAge 72h, maxMsgs 10000, discard old. |
 | Consumer | order-processor | Declarative pull consumer on ORDERS (orders.created) | Explicit ack, ackWait 30s, maxDeliver 5. |
-| Deployment | nats-surveyor | Optional Prometheus exporter polling 3 NATS brokers | 1 replica (0.9.13); polls $SYS as platform-admin for accounts, raftz, and jsz=all on port 7777. |
+| Deployment | nats-surveyor | Optional Prometheus exporter polling 3 NATS brokers | 1 replica (0.9.13); polls $SYS as platform-admin for accounts, raftz, and jsz=all on port 7777; 50m/64Mi -> 200m/128Mi, no pod affinity (shares node headroom). |
 | Service | nats-surveyor | Exposes Surveyor /metrics and /healthz endpoints | ClusterIP on port 7777; ServiceMonitor and Ingress remain disabled by default. |
 | ServiceAccount | nats-surveyor | Default Kubernetes identity for the Surveyor pod | Created by chart default (serviceAccount.create: true); no Role or ClusterRole attached. |
 

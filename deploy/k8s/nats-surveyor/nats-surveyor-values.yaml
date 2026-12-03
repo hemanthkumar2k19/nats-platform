@@ -68,13 +68,15 @@ service:
 #      hosts:
 #        - chart-example.local
 
+# Lightweight exporter sized to run in the ~1 vCPU / ~4 GB node headroom beside NATS.
+# No pod affinity is configured so Kubernetes can schedule/reschedule it across any node.
 resources:
-  limits:
-    cpu: 200m
-    memory: 128Mi
   requests:
     cpu: 50m
     memory: 64Mi
+  limits:
+    cpu: 200m
+    memory: 128Mi
 
 # autoscaling:
 #   enabled: false

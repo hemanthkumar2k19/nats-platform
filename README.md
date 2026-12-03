@@ -4,7 +4,7 @@ Standard deployment manifests and Helm values for running a 3-node **NATS JetStr
 
 - Target audience: **SRE and Platform Teams** deploying to standard Kubernetes clusters (EKS, GKE, AKS, OpenShift).
 - Local workstation testing (KIND): See [deploy/local/local_setup.md](deploy/local/local_setup.md) first to stand up the 4-node KIND cluster and host port mappings.
-- Architecture, limits, and StorageClass notes: See [docs/deployment.md](docs/deployment.md), [docs/limits.md](docs/limits.md), and [docs/notes.md](docs/notes.md).
+- Architecture, guidelines, and StorageClass notes: See [docs/deployment.md](docs/deployment.md), [docs/guidelines.md](docs/guidelines.md), and [docs/notes.md](docs/notes.md).
 
 ---
 
@@ -33,8 +33,7 @@ Standard deployment manifests and Helm values for running a 3-node **NATS JetStr
 `-- docs/
     |-- CHANGELOG.md
     |-- deployment.md
-    |-- guidelines.md                         # Enterprise NATS limits, standards, and ops best practices
-    |-- limits.md                             # Sizing math and rationale for all enforced limits
+    |-- guidelines.md                         # Enterprise standards, sizing math, limits, and ops guide
     `-- notes.md                              # StorageClass guidance (EKS, GKE)
 ```
 
@@ -107,7 +106,7 @@ kubectl get pvc -n nats
 
 Static `nats.conf` configuration summary:
 - `system_account: $SYS` with user `platform-admin` (cluster telemetry and `$SYS` queries).
-- `accounts.ECOMMERCE` with bounded JetStream quotas (`max_file: 90GB`, `max_streams: 10`, `max_consumers: 50`; overridden to `1536MB` on KIND via `nats-local-values.yaml`) and user `orders-client`, scoped to `orders.>`, `$JS.API.>`, `$JS.ACK.>`, and `_INBOX.>`. See [docs/limits.md](docs/limits.md) for sizing rationale.
+- `accounts.ECOMMERCE` with bounded JetStream quotas (`max_file: 90GB`, `max_streams: 10`, `max_consumers: 50`; overridden to `1536MB` on KIND via `nats-local-values.yaml`) and user `orders-client`, scoped to `orders.>`, `$JS.API.>`, `$JS.ACK.>`, and `_INBOX.>`. See [docs/guidelines.md](docs/guidelines.md) for sizing rationale.
 
 ---
 
