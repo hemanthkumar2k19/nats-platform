@@ -93,7 +93,7 @@ resources:
 
 config:
   # Required: target NATS service in the same namespace
-  servers: "nats://nats:4222"
+  servers: "nats://nats-svc:4222"
 
   # Polling timeout
   timeout: 3s

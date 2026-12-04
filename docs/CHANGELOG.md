@@ -8,6 +8,7 @@
 - Added `deploy/local/nats-local-values.yaml` carrying uncommented KIND overrides (`2Gi` `"standard"` PVC, `1Gi` `maxSize`, `1536MB` `ECOMMERCE.max_file`, `500m`/`512Mi` limits, `400MiB` `GOMEMLIMIT`, and `NodePort` `30222`/`30822`).
 
 ### Changed
+- Customized the NATS client `ClusterIP` Service name to `nats-svc` (`service.name: "nats-svc"` in `deploy/k8s/nats/nats-values.yaml`) and updated `deploy/k8s/nack/nack-account.yaml`, `deploy/k8s/nats-surveyor/nats-surveyor-values.yaml`, `README.md`, and `docs/deployment.md` to target `nats://nats-svc:4222`, keeping `nats-surveyor` unchanged.
 - Made `deploy/k8s/` and `README.md` self-contained for the separate Managed Kubernetes Dev repository by removing `deploy/local/`, KIND/`NodePort`, and `docs/` references from `README.md`, `deploy/k8s/nats/nats-values.yaml`, and `deploy/k8s/nack/03-stream.yaml`.
 - Wrapped `accounts.ECOMMERCE.jetstream.max_file` in `<< ... >>` in `deploy/k8s/nats/nats-values.yaml` (`<< 90GB >>`) and `deploy/local/nats-local-values.yaml` (`<< 1536MB >>`) so the `nats/nats` Helm chart emits unquoted size units into `nats.conf`.
 - Documented why `ingress.enabled` remains disabled in `deploy/k8s/nats-surveyor/nats-surveyor-values.yaml` (chart `0.20.12` renders deprecated `networking.k8s.io/v1beta1`), directing Kubernetes `1.22+` deployments to `deploy/k8s/nats-surveyor/nats-surveyor-ingress.yaml`.

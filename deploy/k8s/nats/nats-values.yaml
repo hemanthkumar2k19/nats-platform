@@ -240,7 +240,7 @@ service:
   #   spec:
   #     type: LoadBalancer
   # patch: []
-  # name:
+  name: "nats-svc"
 
 # statefulSet:
 #   merge: {}

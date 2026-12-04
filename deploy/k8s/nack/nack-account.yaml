@@ -9,7 +9,7 @@ metadata:
 spec:
   name: ECOMMERCE
   servers:
-    - nats://nats:4222
+    - nats://nats-svc:4222
 
   # Username/password authentication via Kubernetes Secret.
   # Note: user and password values are Secret data keys, not literal values.

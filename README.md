@@ -150,10 +150,10 @@ helm upgrade --install nats-surveyor nats/surveyor \
 
 ### 5.1 Connect to the NATS Service
 
-From an operator workstation, port-forward the `nats` Service (`ClusterIP`):
+From an operator workstation, port-forward the `nats-svc` Service (`ClusterIP`):
 
 ```bash
-kubectl port-forward -n nats svc/nats 4222:4222
+kubectl port-forward -n nats svc/nats-svc 4222:4222
 ```
 
 In a second terminal, save CLI contexts for `$SYS` admin and `ECOMMERCE` client verification:
