@@ -55,9 +55,9 @@ kubectl patch secret nats-auth-secret -n nats -p '{"stringData":{"<username>-pas
 ```
 
 ```bash
-kubectl create secret generic <username>-auth -n nats --from-literal=user="<username>" --from-literal=password="${NATS_NEW_USER_PASSWORD}"
+kubectl create secret generic <role-auth-secret> -n nats --from-literal=user="<username>" --from-literal=password="${NATS_NEW_USER_PASSWORD}"
 ```
-*(Use `<account>-platform-auth` for a Platform User or `<account>-app-auth` / `<service>-app-auth` per naming convention.)*
+*(Use `<account>-platform-auth` for a Platform User, or `<account>-app-auth` / `<service>-app-auth` for an Application User per naming convention.)*
 
 #### Step 2: Update `deploy/k8s/nats/nats-values.yaml` & Deploy
 Add the password environment variable under `container.env`:
@@ -246,7 +246,7 @@ helm upgrade nats nats/nats -n nats --version 2.15.3 -f deploy/k8s/nats/nats-val
 Delete the standalone role Secret, remove the key from `nats-auth-secret`, and remove the local CLI context:
 
 ```bash
-kubectl delete secret <username>-auth -n nats
+kubectl delete secret <role-auth-secret> -n nats
 ```
 
 ```bash

@@ -53,7 +53,7 @@ helm repo update
 ```bash
 helm upgrade --install nats nats/nats -n nats --version 2.15.3 -f deploy/k8s/nats/nats-values.yaml --wait
 ```
-*(Pass `--set config.jetstream.fileStore.pvc.storageClassName=gp3` or `premium-rwo` if the cluster default StorageClass is not fast SSD. Add `-f deploy/k8s/nats/nats-lb-values.yaml` if exposing external L4 client ingress.)*
+*(Release naming, cluster name `"nats"`, and namespace `"nats"` are pinned in the Helm values files. Pass `--set config.jetstream.fileStore.pvc.storageClassName=gp3` or `premium-rwo` if the cluster default StorageClass is not fast SSD. Add `-f deploy/k8s/nats/nats-lb-values.yaml` if exposing external L4 client ingress.)*
 
 #### Deploy NACK Controller (`0.36.0`)
 ```bash

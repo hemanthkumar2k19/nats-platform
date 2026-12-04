@@ -6,6 +6,7 @@ apiVersion: jetstream.nats.io/v1beta2
 kind: Stream
 metadata:
   name: default-stream
+  namespace: nats
 spec:
   # Core stream identity, subjects, storage (file | memory), and replication
   name: DEFAULT_STREAM

@@ -61,8 +61,8 @@ namespaced: true
 # Use legacy naming and labels for backwards compatibility
 # useLegacyNames: true
 
-# nameOverride: ""
-# namespaceOverride: ""
+nameOverride: "nack"
+namespaceOverride: "nats"
 # imagePullSecrets: []
 # serviceAccountName: ""
 # automountServiceAccountToken: true

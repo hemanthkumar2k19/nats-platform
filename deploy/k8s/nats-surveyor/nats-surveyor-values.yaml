@@ -16,8 +16,8 @@ image:
   # registry: docker.io
 
 # imagePullSecrets: []
-# nameOverride: ""
-# fullnameOverride: ""
+nameOverride: "nats-surveyor"
+fullnameOverride: "nats-surveyor"
 
 # podAnnotations: {}
 

@@ -101,7 +101,7 @@ flowchart TD
 | Service | nats-headless | Internal pod DNS and cluster peer discovery | ClusterIP None; exposes ports 4222, 8222, and 6222 for routes and Raft; publishes unready pods. |
 | ConfigMap | nats-config | Stores generated static nats.conf | Mounted at /etc/nats-config/nats.conf; defines $SYS and bounded DEFAULT quotas (max_file 180GB, 1536MB on KIND) with 3-tier SBAC users via env var passwords. |
 | PersistentVolumeClaim | nats-js-nats-0, nats-js-nats-1, nats-js-nats-2 | Durable JetStream FileStore WAL and R3 replicas | Provisioned from separate PV quota (separate from 100GiB node OS disk): 200Gi, cluster default or gp3/premium-rwo, maxSize 140Gi; 2Gi standard / 1Gi maxSize on KIND, mounted at /data. |
-| PodDisruptionBudget | nats | Protects Raft quorum during voluntary node drains | Created by chart default with maxUnavailable 1; NATS chart creates no ServiceAccount (uses namespace default). |
+| PodDisruptionBudget | nats | Protects Raft quorum during voluntary node drains | Explicitly enabled (`podDisruptionBudget.enabled: true`, `maxUnavailable 1`); `serviceAccount.enabled: false` (uses namespace default). |
 | Secret | nats-auth-secret | Holds server account passwords (sys-password, platform-password, app-password) | Created out-of-band; injected via container.env into NATS pods and NATS_SURVEYOR_PASSWORD into Surveyor. |
 | Deployment | nack | Reconciles JetStream CRDs into NATS via $JS.API.> | 1 replica (container jsc 0.25.0); runs -crd-connect, --control-loop, --namespace=nats, and --sync-interval=15s; 50m/64Mi -> 200m/128Mi, no pod affinity (shares node headroom). |
 | ServiceAccount | jetstream-controller | Kubernetes identity for the NACK controller pod | Created by NACK chart in namespace nats; bound to deployment nack. |

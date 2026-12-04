@@ -52,4 +52,4 @@ fix.md
 logs.txt
 
 # Local Kubernetes auth secrets copied from *.example
-deploy/k8s/nack/02-user-secret.yaml
+deploy/k8s/nack/defaults/02-user-secret.yaml

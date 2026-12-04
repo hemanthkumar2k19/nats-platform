@@ -6,6 +6,7 @@ apiVersion: jetstream.nats.io/v1beta2
 kind: Consumer
 metadata:
   name: default-consumer
+  namespace: nats
 spec:
   # Stream binding, consumer identity, filtering, and delivery policy
   # deliverPolicy enum: all | last | new | byStartSequence | byStartTime | lastPerSubject

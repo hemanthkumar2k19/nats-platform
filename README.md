@@ -48,7 +48,7 @@ Standard Helm values and Kubernetes manifests for running a 3-node **NATS JetStr
 - **Compute**: Minimum **3 worker nodes** (`4 vCPU`, `16 GB RAM` per node). `podAntiAffinity` in [deploy/k8s/nats/nats-values.yaml](deploy/k8s/nats/nats-values.yaml) enforces `1` NATS broker pod per node (`1000m`/`4Gi` request, `3000m`/`12Gi` limit, `GOMEMLIMIT: "9600MiB"`), reserving `~1 vCPU` and `~4 GB` for OS, `kubelet`, `reloader`, `nack`, and `nats-surveyor`.
 - **Storage**: `200Gi` PersistentVolumeClaim per NATS pod (`600Gi` total) with `fileStore.maxSize: 140Gi` per node and `DEFAULT` account `max_file: << 180GB >>` (`60GB` per node at `R=3`). `storageClassName` is empty (`""`) by default to inherit the cluster default StorageClass (override for `"gp3"` on EKS or `"premium-rwo"` on GKE).
 - **Client & Metrics Exposure**:
-  - `nats-svc` defaults to `ClusterIP:4222` (layer [deploy/k8s/nats/nats-lb-values.yaml](deploy/k8s/nats/nats-lb-values.yaml) with cloud internal LB annotations for L4 `TCP:4222` passthrough).
+  - `nats-svc` defaults to `ClusterIP:4222` with `config.cluster.noAdvertise: true` so clients never attempt unreachable internal pod IPs (layer [deploy/k8s/nats/nats-lb-values.yaml](deploy/k8s/nats/nats-lb-values.yaml) with cloud internal LB annotations for L4 `TCP:4222` passthrough).
   - HTTP monitoring (`TCP:8222`) stays internal to the cluster.
   - `nats-surveyor` exposes `/metrics` on `ClusterIP:7777` (layer [deploy/k8s/nats-surveyor/nats-surveyor-ingress.yaml](deploy/k8s/nats-surveyor/nats-surveyor-ingress.yaml) for `networking.k8s.io/v1` Ingress exposure).
 

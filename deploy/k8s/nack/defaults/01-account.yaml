@@ -8,6 +8,7 @@ apiVersion: jetstream.nats.io/v1beta2
 kind: Account
 metadata:
   name: default-account
+  namespace: nats
 spec:
   name: DEFAULT
   servers:

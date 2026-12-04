@@ -14,9 +14,9 @@
 #     registry:
 #   labels: {}
 
-# nameOverride:
-# fullnameOverride:
-# namespaceOverride:
+nameOverride: "nats"
+fullnameOverride: "nats"
+namespaceOverride: "nats"
 
 # tlsCA:
 #   enabled: false
@@ -31,9 +31,9 @@
 config:
   cluster:
     enabled: true
-    # port: 6222
+    port: 6222
     replicas: 3
-    # noAdvertise: true
+    noAdvertise: true
     # routeURLs:
     #   user:
     #   password:
@@ -73,9 +73,9 @@ config:
     # merge: {}
     # patch: []
 
-  # nats:
-  #   port: 4222
-  #   tls:
+  nats:
+    port: 4222
+    # tls:
   #     enabled: false
   #     secretName:
   #     dir: /etc/nats-certs/nats
@@ -101,11 +101,11 @@ config:
   #   enabled: false
   #   port: 7222
 
-  # monitor:
-  #   enabled: true
-  #   port: 8222
-  #   tls:
-  #     enabled: false
+  monitor:
+    enabled: true
+    port: 8222
+    # tls:
+    #   enabled: false
 
   # profiling:
   #   enabled: false
@@ -280,12 +280,12 @@ promExporter:
 # Service & Kubernetes Extension Points
 # ------------------------------------------------------------------------------
 service:
-  # enabled: true
-  # ports:
-  #   nats:
-  #     enabled: true
-  #   monitor:
-  #     enabled: false
+  enabled: true
+  ports:
+    nats:
+      enabled: true
+    monitor:
+      enabled: false
   # Defaults to ClusterIP for Managed K8s Dev.
   # To expose TCP:4222 via an internal cloud LoadBalancer, layer
   # deploy/k8s/nats/nats-lb-values.yaml or configure merge.spec below:
@@ -329,10 +329,10 @@ podTemplate:
 #   merge: {}
 # configMap:
 #   merge: {}
-# podDisruptionBudget:
-#   enabled: true
-# serviceAccount:
-#   enabled: false
+podDisruptionBudget:
+  enabled: true
+serviceAccount:
+  enabled: false
 
 # ------------------------------------------------------------------------------
 # NATS Box (Disabled since operators use nats CLI from workstation/CI)

@@ -1,6 +1,6 @@
-# Local KIND Cluster Setup
+# Local KIND Setup & End-to-End YAML Validation
 
-Instructions for standing up and tearing down a local 4-node **KIND** (Kubernetes in Docker) cluster for local Kubernetes testing. Once the cluster is up, follow [README.md](../../README.md) for all NATS deployment, verification, and NATS teardown steps.
+Complete local testing guide using a 4-node **KIND** (Kubernetes in Docker) cluster and [nats-local-values.yaml](nats-local-values.yaml) (`2Gi` `"standard"` PVCs, scaled-down CPU/RAM, `NodePort` `30222`/`30822`) to validate all manifests in `deploy/k8s/`.
 
 ---
 
@@ -9,20 +9,22 @@ Instructions for standing up and tearing down a local 4-node **KIND** (Kubernete
 - Running container runtime (**Docker** or **Podman**)
 - `kind`
 - `kubectl`
+- `helm` (`v3+`)
+- `nats` CLI (tested with `0.5.1`)
 
 Example install on macOS:
 
 ```bash
-brew install kind kubectl
+brew install kind kubectl helm nats-io/nats-tools/nats
 ```
 
 ---
 
 ## 1. Create the 4-Node KIND Cluster
 
-[deploy/local/kind-config.yaml](kind-config.yaml) defines cluster `nats-local` with:
+[kind-config.yaml](kind-config.yaml) defines cluster `nats-local` with:
 - **1 control-plane node** exposing host ports `127.0.0.1:4222 -> NodePort 30222` and `127.0.0.1:8222 -> NodePort 30822`.
-- **3 worker nodes** (`standard` local-path StorageClass) for multi-node scheduling.
+- **3 worker nodes** (`standard` local-path StorageClass) to test `podAntiAffinity` and `R=3` Raft quorum.
 
 Create the cluster and verify nodes and StorageClass:
 
@@ -34,16 +36,175 @@ kubectl get storageclass
 
 ---
 
-## 2. Next Step: Deploy NATS
+## 2. Validate Helm Templates (Dry-Run)
 
-With the `kind-nats-local` kubeconfig context active, follow [README.md](../../README.md) from Section **1** onward to deploy and verify NATS. When installing `nats/nats` in Section 2, add `-f deploy/local/nats-local-values.yaml` ([nats-local-values.yaml](nats-local-values.yaml)) to apply KIND's `"standard"` StorageClass and `NodePort` (`30222`/`30822`) mappings.
+Render and client-validate all three charts with the local KIND overlay before installing:
+
+```bash
+helm repo add nats https://nats-io.github.io/k8s/helm/charts/
+helm repo update
+
+helm template nats nats/nats -n nats --version 2.15.3 -f deploy/k8s/nats/nats-values.yaml -f deploy/local/nats-local-values.yaml | kubectl apply -n nats --dry-run=client -f -
+helm template nack nats/nack -n nats --version 0.36.0 -f deploy/k8s/nack/nack-values.yaml | kubectl apply -n nats --dry-run=client -f -
+helm template nats-surveyor nats/surveyor -n nats --version 0.20.12 -f deploy/k8s/nats-surveyor/nats-surveyor-values.yaml | kubectl apply -n nats --dry-run=client -f -
+```
 
 ---
 
-## 3. Delete the KIND Cluster
-
-When finished with local testing, delete the KIND cluster:
+## 3. Create Namespace & Auth Secrets
 
 ```bash
+kubectl create namespace nats
+
+export NATS_SYS_PASSWORD="<set-strong-sys-password>"
+export NATS_DEFAULT_PLATFORM_PASSWORD="<set-strong-platform-password>"
+export NATS_DEFAULT_APP_PASSWORD="<set-strong-app-password>"
+
+kubectl create secret generic nats-auth-secret \
+  -n nats \
+  --from-literal=sys-password="${NATS_SYS_PASSWORD}" \
+  --from-literal=platform-password="${NATS_DEFAULT_PLATFORM_PASSWORD}" \
+  --from-literal=app-password="${NATS_DEFAULT_APP_PASSWORD}"
+
+kubectl create secret generic default-platform-auth \
+  -n nats \
+  --from-literal=user="default-platform-user" \
+  --from-literal=password="${NATS_DEFAULT_PLATFORM_PASSWORD}"
+
+kubectl create secret generic default-app-auth \
+  -n nats \
+  --from-literal=user="default-app-user" \
+  --from-literal=password="${NATS_DEFAULT_APP_PASSWORD}"
+```
+
+*(Alternatively, copy `deploy/k8s/nack/defaults/02-user-secret.yaml.example` to `deploy/k8s/nack/defaults/02-user-secret.yaml` (gitignored), set passwords, and run `kubectl apply -n nats -f deploy/k8s/nack/defaults/02-user-secret.yaml`.)*
+
+---
+
+## 4. Deploy NATS, NACK Defaults & Surveyor
+
+### 4.1 Deploy 3-Node NATS Cluster (`nats-local-values.yaml`)
+```bash
+helm upgrade --install nats nats/nats \
+  -n nats \
+  --version 2.15.3 \
+  -f deploy/k8s/nats/nats-values.yaml \
+  -f deploy/local/nats-local-values.yaml \
+  --wait
+
+kubectl get pods,pvc -n nats -o wide
+```
+Expected: `3` `nats` pods (`2/2`) scheduled on `3` distinct worker nodes with `3` `Bound` `2Gi` PVCs.
+
+### 4.2 Deploy NACK Controller & Default CRDs
+```bash
+helm upgrade --install nack nats/nack \
+  -n nats \
+  --version 0.36.0 \
+  -f deploy/k8s/nack/nack-values.yaml \
+  --wait
+
+kubectl apply -n nats -f deploy/k8s/nack/defaults/01-account.yaml
+kubectl wait --for=condition=Ready account/default-account -n nats --timeout=60s
+
+kubectl apply -n nats -f deploy/k8s/nack/defaults/03-stream.yaml
+kubectl apply -n nats -f deploy/k8s/nack/defaults/04-consumer.yaml
+
+kubectl get accounts,streams,consumers -n nats
+```
+
+### 4.3 Deploy NATS Surveyor (Optional)
+```bash
+helm upgrade --install nats-surveyor nats/surveyor \
+  -n nats \
+  --version 0.20.12 \
+  -f deploy/k8s/nats-surveyor/nats-surveyor-values.yaml \
+  --wait
+```
+
+---
+
+## 5. Verify Cluster, 3-Tier SBAC Auth & Failover
+
+Because KIND maps host ports `127.0.0.1:4222` and `127.0.0.1:8222` directly to `NodePort` `30222` / `30822`, no `port-forward` is needed for NATS client or `/varz` checks.
+
+### 5.1 Save CLI Contexts
+```bash
+nats context save nats-sys-user-ctx \
+  --server="nats://127.0.0.1:4222" \
+  --user="sys-user" \
+  --password="${NATS_SYS_PASSWORD}"
+
+nats context save nats-default-platform-user-ctx \
+  --server="nats://127.0.0.1:4222" \
+  --user="default-platform-user" \
+  --password="${NATS_DEFAULT_PLATFORM_PASSWORD}"
+
+nats context save nats-default-app-user-ctx \
+  --server="nats://127.0.0.1:4222" \
+  --user="default-app-user" \
+  --password="${NATS_DEFAULT_APP_PASSWORD}"
+```
+
+### 5.2 Cluster, Monitor & JetStream Checks
+```bash
+# Confirm 3-node cluster topology via $SYS
+nats --context nats-sys-user-ctx server ls
+nats --context nats-sys-user-ctx server report jetstream
+
+# Confirm HTTP monitoring on host 127.0.0.1:8222 -> NodePort 30822
+curl -s http://127.0.0.1:8222/varz | head -n 20
+
+# Confirm DEFAULT_STREAM (replicas: 3) and default-consumer via Platform User
+nats --context nats-default-platform-user-ctx account info
+nats --context nats-default-platform-user-ctx stream info DEFAULT_STREAM
+nats --context nats-default-platform-user-ctx consumer info DEFAULT_STREAM default-consumer
+```
+
+### 5.3 AuthN / AuthZ Checks (3-Tier SBAC)
+```bash
+# 1. Application User allowed data plane: publish and pull from default-consumer
+nats --context nats-default-app-user-ctx pub default.events '{"eventId":"evt-100","status":"ok"}'
+nats --context nats-default-app-user-ctx consumer next DEFAULT_STREAM default-consumer --count 1
+
+# 2. Application User denied admin/foreign subjects: must fail with Permissions Violation
+nats --context nats-default-app-user-ctx stream ls
+nats --context nats-default-app-user-ctx pub audit.restricted "blocked"
+
+# 3. Platform User denied $SYS / cluster-meta subjects: must fail with Permissions Violation
+nats --context nats-default-platform-user-ctx req '$SYS.REQ.SERVER.PING' ""
+
+# 4. Unauthenticated publish: must fail with Authorization Violation
+nats --server nats://127.0.0.1:4222 pub default.events "blocked"
+```
+
+### 5.4 Pod Failover Check (R=3 Quorum)
+```bash
+kubectl delete pod -n nats nats-0
+kubectl wait --for=condition=Ready pod/nats-0 -n nats --timeout=120s
+nats --context nats-default-platform-user-ctx stream info DEFAULT_STREAM
+```
+
+### 5.5 Surveyor Metrics Check (If Installed)
+```bash
+kubectl port-forward -n nats svc/nats-surveyor 7777:7777
+# In a second terminal:
+curl -s http://localhost:7777/metrics | grep -E "nats_(varz|jetstream|raftz|account)" | head -n 30
+```
+
+---
+
+## 6. Teardown & Cleanup
+
+Uninstall releases (optional if deleting the entire KIND cluster) and clean up local CLI contexts and KIND:
+
+```bash
+kubectl delete -n nats -f deploy/k8s/nack/defaults/04-consumer.yaml \
+  -f deploy/k8s/nack/defaults/03-stream.yaml \
+  -f deploy/k8s/nack/defaults/01-account.yaml
+
+helm uninstall nats-surveyor nack nats -n nats
+nats context rm nats-sys-user-ctx nats-default-platform-user-ctx nats-default-app-user-ctx -f
+
 kind delete cluster --name nats-local
 ```
