@@ -52,7 +52,7 @@ flowchart TD
         end
     end
 
-    subgraph Storage["Persistent Storage (3 PVCs, 100Gi cloud default or 2Gi standard on KIND)"]
+    subgraph Storage["Persistent Storage (3 PVCs, 200Gi cloud default or 2Gi standard on KIND)"]
         PVC0["nats-js-nats-0 (/data)"]
         PVC1["nats-js-nats-1 (/data)"]
         PVC2["nats-js-nats-2 (/data)"]
@@ -99,8 +99,8 @@ flowchart TD
 | StatefulSet | nats | Runs 3 NATS broker pods with config reloader sidecars | Replicas 3, max 1 pod per node via podAntiAffinity, LDM preStop 10s + 30s, termination grace 60s, CPU 1000m/3000m, RAM 4Gi/12Gi, GOMEMLIMIT 9600MiB (scaled down on KIND). |
 | Service | nats-svc | Client and monitoring entrypoint | ClusterIP by default for Managed K8s (`service.name: "nats-svc"`); optional L4 TCP:4222 LoadBalancer via deploy/k8s/nats/nats-lb-values.yaml; NodePort 4222 to 30222 and 8222 to 30822 via deploy/local/nats-local-values.yaml for KIND. |
 | Service | nats-headless | Internal pod DNS and cluster peer discovery | ClusterIP None; exposes ports 4222, 8222, and 6222 for routes and Raft; publishes unready pods. |
-| ConfigMap | nats-config | Stores generated static nats.conf | Mounted at /etc/nats-config/nats.conf; defines $SYS and bounded ECOMMERCE quotas (max_file 90GB, 1536MB on KIND) using env var passwords. |
-| PersistentVolumeClaim | nats-js-nats-0, nats-js-nats-1, nats-js-nats-2 | Durable JetStream FileStore WAL and R3 replicas | Provisioned from separate PV quota (separate from 100GiB node OS disk): 100Gi, cluster default or gp3/premium-rwo, maxSize 70Gi; 2Gi standard / 1Gi maxSize on KIND, mounted at /data. |
+| ConfigMap | nats-config | Stores generated static nats.conf | Mounted at /etc/nats-config/nats.conf; defines $SYS and bounded ECOMMERCE quotas (max_file 180GB, 1536MB on KIND) using env var passwords. |
+| PersistentVolumeClaim | nats-js-nats-0, nats-js-nats-1, nats-js-nats-2 | Durable JetStream FileStore WAL and R3 replicas | Provisioned from separate PV quota (separate from 100GiB node OS disk): 200Gi, cluster default or gp3/premium-rwo, maxSize 140Gi; 2Gi standard / 1Gi maxSize on KIND, mounted at /data. |
 | PodDisruptionBudget | nats | Protects Raft quorum during voluntary node drains | Created by chart default with maxUnavailable 1; NATS chart creates no ServiceAccount (uses namespace default). |
 | Secret | nats-auth-secret | Holds server account passwords (sys-password, orders-password) | Created out-of-band; injected via container.env into NATS pods and NATS_SURVEYOR_PASSWORD into Surveyor. |
 | Deployment | nack | Reconciles JetStream CRDs into NATS via $JS.API.> | 1 replica (container jsc 0.25.0); runs -crd-connect, --control-loop, --namespace=nats, and --sync-interval=15s; 50m/64Mi -> 200m/128Mi, no pod affinity (shares node headroom). |

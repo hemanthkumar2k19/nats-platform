@@ -2,18 +2,18 @@
 
 Single compact reference for Platform Teams deploying and operating a **3-node NATS JetStream (`R=3`)** cluster on Kubernetes, synthesizing empirical benchmarks ([infra_calc.html](../infra_calc.html)), official NATS docs (`docs.nats.io`), and Synadia production guidance (`docs.synadia.com`).
 
-Current baseline targets **dedicated `4 vCPU / 16 GB RAM` Dev worker nodes** with a **separate `100Gi` PV quota** (`nats-values.yaml`), while lightweight laptop testing uses [nats-local-values.yaml](../deploy/local/nats-local-values.yaml). For future capacity changes, apply the **Proportional Rule** columns.
+Current baseline targets **dedicated `4 vCPU / 16 GB RAM` Dev worker nodes** with a **separate `200Gi` PV quota** (`nats-values.yaml`), while lightweight laptop testing uses [nats-local-values.yaml](../deploy/local/nats-local-values.yaml). For future capacity changes, apply the **Proportional Rule** columns.
 
 ---
 
 ## 1. Topology, Placement & Standard Practices
 
 - **Placement & Headroom**: `1` NATS pod per worker node via hard `podAntiAffinity` (`1000m`/`4Gi` req -> `3000m`/`12Gi` limit). Lightweight helpers (`nack`, `nats-surveyor`, optional future `otel-collector`) have **no pod affinity** and float into the remaining `~1 vCPU / ~4 GB` node headroom.
-- **Storage Isolation**: `100Gi` JetStream PVCs (`300Gi` total) come from a dedicated PV quota (`gp3` on EKS, `premium-rwo` on GKE -- see [notes.md](notes.md)), separate from each node's `100GiB` OS/kubelet/image disk. Never use `ReadWriteMany` (NFS/EFS) for JetStream `fileStore`.
-- **`infra_calc.html` `72h` Capacity Envelope** (`1,120 B` avg msg = `1024 B` payload + `64 B` header + `32 B` framing, `+30%` headroom):
-  - **Light Dev (`50` avg JS/s, `150` pk)**: `98 mCPU`, `247 MB` RAM, **`20.7 GB` disk/node** (`62.2 GB` cluster).
-  - **Standard Dev (`200` avg JS/s, `600` pk)**: `161 mCPU`, `290 MB` RAM, **`82.9 GB` disk/node** (`248.8 GB` cluster).
-  - **Max `100 GB`/node ceiling @ `72h`**: **`~241` avg JS/s** (`723` pk), `<= 2.3 MB/s` write BW (well within `gp3` `3,000` IOPS / `125 MB/s`); free host RAM serves reads via **OS Page Cache**.
+- **Storage Isolation**: `200Gi` JetStream PVCs (`600Gi` total) come from a dedicated PV quota (`gp3` on EKS, `premium-rwo` on GKE -- see [notes.md](notes.md)), separate from each node's `100GiB` OS/kubelet/image disk. Never use `ReadWriteMany` (NFS/EFS) for JetStream `fileStore`.
+- **`infra_calc.html` `72h` Capacity Envelope** (`2,144 B` avg msg = `2,048 B` payload + `64 B` header + `32 B` framing, `+30%` headroom):
+  - **Light Dev (`50` avg JS/s, `150` pk)**: `98 mCPU`, `247 MB` RAM, **`39.7 GB` (`37.0 GiB`) disk/node** (`119.0 GB` cluster).
+  - **Standard Dev (`240` avg JS/s, `1,200` pk, `10` streams, `50` consumers)**: `420 mCPU`, `709 MB` RAM, **`190.5 GB` (`177.5 GiB`) disk/node** (`571.6 GB` cluster).
+  - **Max `200 GiB`/node ceiling @ `72h`**: **`~270` avg JS/s** (`~1,350` pk), `<= 5.4 MB/s` write BW (well within `gp3` `3,000` IOPS / `125 MB/s`); free host RAM serves reads via **OS Page Cache**.
 
 | Area | Standard Practice | Dev Baseline -> Prod Evolution |
 | --- | --- | --- |
@@ -47,18 +47,18 @@ Reserve `~1 vCPU` and `~4 GB` per `4 vCPU / 16 GB` node for OS, `kubelet`, Daemo
 ### 2.2 JetStream Storage & Account Quotas (`R=3` 3x Accounting)
 
 ```text
-Per-Node Block PVC (separate PV quota): 100Gi
-  |-- fileStore.maxSize: 70Gi (70% of PVC; 30% cushion for Raft WAL, snapshots, compaction)
-  |-- 3-Node Cluster Capacity: 3 x 70Gi = 210Gi
-        |-- Account ECOMMERCE max_file: 90GB (= 30GB/node @ R3, ~43% of node capacity)
-              |-- Sample ORDERS (maxBytes: 256MiB portable; up to 10GiB -> 30GiB @ R3 in Dev)
+Per-Node Block PVC (separate PV quota): 200Gi
+  |-- fileStore.maxSize: 140Gi (70% of PVC; 30% cushion for Raft WAL, snapshots, compaction)
+  |-- 3-Node Cluster Capacity: 3 x 140Gi = 420Gi
+        |-- Account ECOMMERCE max_file: 180GB (= 60GB/node @ R3, ~40% of node capacity)
+              |-- Sample ORDERS (maxBytes: 256MiB portable; up to 20GiB -> 60GiB @ R3 in Dev)
 ```
 
 | Limit / Setting | Managed K8s Dev | KIND Override | Proportional Rule | Rationale |
 | --- | --- | --- | --- | --- |
-| `fileStore.pvc.size` | `100Gi` / pod (`300Gi` total) | `2Gi` (`"standard"`) | `avg JS B/s x retention + 30%` (`infra_calc`) | Dedicated RWO SSD block disk; separate from node OS disk. |
-| `fileStore.maxSize` | `70Gi` / pod | `1Gi` / pod | **`70%` of PVC size** | Leaves 30% cushion; hitting 100% triggers `ENOSPC` and halts JetStream writes. |
-| Account `max_file` (`ECOMMERCE`) | `90GB` (`30GB`/node @ R3) | `1536MB` | `sum(accounts) <= 3 x maxSize x 0.85` | **Never leave accounts unlimited**; caps single-tenant blast radius across `R=3`. |
+| `fileStore.pvc.size` | `200Gi` / pod (`600Gi` total) | `2Gi` (`"standard"`) | `avg JS B/s x retention + 30%` (`infra_calc`) | Dedicated RWO SSD block disk; separate from node OS disk. |
+| `fileStore.maxSize` | `140Gi` / pod | `1Gi` / pod | **`70%` of PVC size** | Leaves 30% cushion; hitting 100% triggers `ENOSPC` and halts JetStream writes. |
+| Account `max_file` (`ECOMMERCE`) | `180GB` (`60GB`/node @ R3) | `1536MB` | `sum(accounts) <= 3 x maxSize x 0.85` | **Never leave accounts unlimited**; caps single-tenant blast radius across `R=3`. |
 | Account `max_memory` (`ECOMMERCE`) | `0` | `0` | `0` unless RAM streams needed (`<= 50% GOMEMLIMIT`) | Forces durable streams onto disk rather than Go heap. |
 | Account `max_streams` / `max_consumers` | `10` / `50` | `10` / `50` | Keep `max_consumers x 10.4 MB <= 75% GOMEMLIMIT` | Bounds Raft metadata RAM and open FDs (`~2` FDs per stream). |
 

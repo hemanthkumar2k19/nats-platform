@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-04
+
+### Added
+- Populated `docs/resources.md` with Section 1 (Standard Estimation of Traffic for a Payments Bank Dev workload at `72h` retention backed by exact `infra_calc.html` formulas) and Section 2 (Required CSP Resources: cloud-agnostic requirements, AWS/GCP/Azure recommendations, and excluded/conditional services).
+
+### Changed
+- Reformatted `docs/resources.md` for formal Confluence/SRE handoff: placed Section 1 (single formal CSP Resource Requirements & Recommendations table for AWS EKS and GCP GKE) first, followed by Section 2 (Capacity Estimation & Sizing Justification with full `infra_calc.html` disk, CPU, RAM, and guardrail math).
+- Scaled Managed Kubernetes Dev JetStream storage defaults to **`200Gi` PVC x 3 (`600Gi` cluster)**, `fileStore.maxSize: 140Gi`, and `ECOMMERCE.max_file: << 180GB >>` across `deploy/k8s/nats/nats-values.yaml`, `README.md`, `docs/resources.md`, `docs/guidelines.md`, and `docs/deployment.md`, driven by bumping `payload_avg` to `2,048 B` (`2.0x` -> `4,096 B` peak -> `124.21 GiB` raw / `177.45 GiB` provisioned per node at `72h`).
+- Updated Section 1 traffic estimates in `docs/resources.md` to a `40/60` Core NATS (`160/s`) vs JetStream (`240/s`) transactional split with `10` active streams, `50` durable consumers, and `40` connections (`5` pub + `5` sub svcs x `3` pods + `10` admin sockets).
+
 ## 2026-12-03
 
 ### Added

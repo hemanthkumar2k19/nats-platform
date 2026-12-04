@@ -31,7 +31,7 @@ Standard deployment manifests and Helm values for running a 3-node **NATS JetStr
 
 ## Prerequisites
 
-- Target Kubernetes cluster with **at least 3 worker nodes** (4 vCPU, 16 GB RAM, and separate `100Gi` PV capacity per node; required by `podAntiAffinity` in `deploy/k8s/nats/nats-values.yaml` for 1 NATS pod per node).
+- Target Kubernetes cluster with **at least 3 worker nodes** (4 vCPU, 16 GB RAM, and separate `200Gi` PV capacity per node; required by `podAntiAffinity` in `deploy/k8s/nats/nats-values.yaml` for 1 NATS pod per node).
 - `kubectl` configured for the target cluster context.
 - `helm` (v3+).
 - `nats` CLI (for post-deploy verification; tested with `0.5.1`).
@@ -96,7 +96,7 @@ kubectl get pvc -n nats
 
 Static `nats.conf` configuration summary:
 - `system_account: $SYS` with user `platform-admin` (cluster telemetry and `$SYS` queries).
-- `accounts.ECOMMERCE` with bounded JetStream quotas (`max_file: << 90GB >>` cluster-wide = `30GB` per node at `R=3` inside `70Gi` `fileStore.maxSize`, `max_streams: 10`, `max_consumers: 50`) and user `orders-client`, scoped to `orders.>`, `$JS.API.>`, `$JS.ACK.>`, and `_INBOX.>`.
+- `accounts.ECOMMERCE` with bounded JetStream quotas (`max_file: << 180GB >>` cluster-wide = `60GB` per node at `R=3` inside `140Gi` `fileStore.maxSize`, `max_streams: 10`, `max_consumers: 50`) and user `orders-client`, scoped to `orders.>`, `$JS.API.>`, `$JS.ACK.>`, and `_INBOX.>`.
 
 ---
 

@@ -58,7 +58,7 @@ config:
       pvc:
         enabled: true
         # Provisioned from a separate Kubernetes storage/PV quota (not the 100GiB node OS disk).
-        size: 100Gi
+        size: 200Gi
         # Leave empty to use the Managed K8s cluster default StorageClass, or set:
         #   storageClassName: "gp3"         # EKS Dev
         #   storageClassName: "premium-rwo" # GKE Dev
@@ -66,7 +66,7 @@ config:
         # merge: {}
         # patch: []
         # name:
-      maxSize: 70Gi
+      maxSize: 140Gi
     # memoryStore:
     #   enabled: false
     #   maxSize: 512Mi
@@ -129,11 +129,11 @@ config:
             password: << $NATS_SYS_PASSWORD >>
       ECOMMERCE:
         # Bounded per-account JetStream quota (accounts for R=3 replication across 3 nodes).
-        # 90GB cluster-wide = 30GB per node inside 70Gi fileStore.maxSize.
+        # 180GB cluster-wide = 60GB per node inside 140Gi fileStore.maxSize.
         # Wrap size units in << ... >> so Helm renders them unquoted in nats.conf.
         jetstream:
           max_memory: 0
-          max_file: << 90GB >>
+          max_file: << 180GB >>
           max_streams: 10
           max_consumers: 50
         users:
