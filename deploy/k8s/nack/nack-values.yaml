@@ -10,15 +10,15 @@
 jetstream:
   enabled: true
 
-  # image:
-  #   repository: natsio/jetstream-controller
-  #   tag: 0.25.0
-  #   pullPolicy: IfNotPresent
-  #   registry: docker.io
+  image:
+    repository: natsio/jetstream-controller
+    tag: 0.25.0
+    pullPolicy: IfNotPresent
+    # registry: docker.io
 
   # NATS connection settings
   # Leave url empty so NACK runs with -crd-connect and reads credentials from
-  # the Account CRD (deploy/k8s/nack/nack-account.yaml -> orders-client-auth).
+  # the Account CRD (deploy/k8s/nack/defaults/01-account.yaml -> default-platform-auth).
   nats:
     url: ""
 
@@ -31,8 +31,8 @@ jetstream:
     # The credentials file to load in to connect to the NATS Server.
     # credentials:
     #   secret:
-    #     name: orders-client-creds
-    #     key: orders-client.creds
+    #     name: default-platform-creds
+    #     key: default-platform.creds
 
   # TLS (enabled must be true and secretName specified to use)
   # tls:

@@ -18,8 +18,8 @@ Current baseline targets **dedicated `4 vCPU / 16 GB RAM` Dev worker nodes** wit
 | Area | Standard Practice | Dev Baseline -> Prod Evolution |
 | --- | --- | --- |
 | **Clustering** | Use `StatefulSet` (never `Deployment`) with odd size (`3` or `5`) and `podAntiAffinity`. | Already active (`replicas: 3`, hard anti-affinity). |
-| **Tenancy** | Isolate `$SYS` (admin telemetry) and app Accounts with explicit publish/subscribe ACLs; never grant `>` globally. | Active (`$SYS` + `ECOMMERCE`); add per-team accounts/ACLs as onboarded. |
-| **GitOps CRDs** | Enforce `replicas: 3` on durable streams and manage Streams/Consumers declaratively via NACK (`--control-loop`). | Active (`nack-account.yaml`, `03-stream.yaml`, `04-consumer.yaml`). |
+| **Tenancy** | Isolate `$SYS` (admin telemetry) and app Accounts with explicit publish/subscribe ACLs; never grant `>` globally. | Active (`$SYS` + `DEFAULT` 3-tier SBAC); add per-team accounts/ACLs as onboarded. |
+| **GitOps CRDs** | Enforce `replicas: 3` on durable streams and manage Streams/Consumers declaratively via NACK (`--control-loop`). | Active (`defaults/01-account.yaml`, `03-stream.yaml`, `04-consumer.yaml`). |
 | **Subjects & Payloads** | Keep messages small (`<= 1MB` default; use Object Store or S3 claim-check for large blobs) and subjects bounded (`~313 B`/subj RAM). | Active (`max_payload: 1MB`); avoid unbounded UUIDs in subjects. |
 | **Security Path** | Never store plaintext passwords in Git/ConfigMaps (`container.env` Secrets + `Account` Secret). | Now: Secrets + `ClusterIP` -> Stage: TLS/mTLS (`tlsCA`) -> Prod: `nsc` Operator/JWT. |
 
@@ -50,16 +50,16 @@ Reserve `~1 vCPU` and `~4 GB` per `4 vCPU / 16 GB` node for OS, `kubelet`, Daemo
 Per-Node Block PVC (separate PV quota): 200Gi
   |-- fileStore.maxSize: 140Gi (70% of PVC; 30% cushion for Raft WAL, snapshots, compaction)
   |-- 3-Node Cluster Capacity: 3 x 140Gi = 420Gi
-        |-- Account ECOMMERCE max_file: 180GB (= 60GB/node @ R3, ~40% of node capacity)
-              |-- Sample ORDERS (maxBytes: 256MiB portable; up to 20GiB -> 60GiB @ R3 in Dev)
+        |-- Account DEFAULT max_file: 180GB (= 60GB/node @ R3, ~40% of node capacity)
+              |-- Default DEFAULT_STREAM (maxBytes: 256MiB portable; up to 20GiB -> 60GiB @ R3 in Dev)
 ```
 
 | Limit / Setting | Managed K8s Dev | KIND Override | Proportional Rule | Rationale |
 | --- | --- | --- | --- | --- |
 | `fileStore.pvc.size` | `200Gi` / pod (`600Gi` total) | `2Gi` (`"standard"`) | `avg JS B/s x retention + 30%` (`infra_calc`) | Dedicated RWO SSD block disk; separate from node OS disk. |
 | `fileStore.maxSize` | `140Gi` / pod | `1Gi` / pod | **`70%` of PVC size** | Leaves 30% cushion; hitting 100% triggers `ENOSPC` and halts JetStream writes. |
-| Account `max_file` (`ECOMMERCE`) | `180GB` (`60GB`/node @ R3) | `1536MB` | `sum(accounts) <= 3 x maxSize x 0.85` | **Never leave accounts unlimited**; caps single-tenant blast radius across `R=3`. |
-| Account `max_memory` (`ECOMMERCE`) | `0` | `0` | `0` unless RAM streams needed (`<= 50% GOMEMLIMIT`) | Forces durable streams onto disk rather than Go heap. |
+| Account `max_file` (`DEFAULT`) | `180GB` (`60GB`/node @ R3) | `1536MB` | `sum(accounts) <= 3 x maxSize x 0.85` | **Never leave accounts unlimited**; caps single-tenant blast radius across `R=3`. |
+| Account `max_memory` (`DEFAULT`) | `0` | `0` | `0` unless RAM streams needed (`<= 50% GOMEMLIMIT`) | Forces durable streams onto disk rather than Go heap. |
 | Account `max_streams` / `max_consumers` | `10` / `50` | `10` / `50` | Keep `max_consumers x 10.4 MB <= 75% GOMEMLIMIT` | Bounds Raft metadata RAM and open FDs (`~2` FDs per stream). |
 
 ### 2.3 Stream, Consumer & Protocol Guardrails
@@ -68,7 +68,7 @@ Per-Node Block PVC (separate PV quota): 200Gi
 | --- | --- | --- |
 | Stream retention & `maxBytes` | `maxAge: 72h`, `maxBytes: 256MiB` (`03-stream.yaml` portable sample; raise e.g. `10GiB` in Dev), `discard: old`, `replicas: 3` | **Never deploy unbounded streams** (`-1`/`0`). `maxMsgs` alone is unsafe against `1MB` `max_payload` (`10k x 1MB = 10GB`); explicit `maxBytes` enforces a hard cap, and `maxMsgs` must fit `avg/s x 72h` (or `-1`). |
 | Stream `duplicateWindow` | `2m` server default (`1s`-`30s` if unused/external) | Dedup tables live in **leader RAM** for the full window; shrink window to minimize leader heap bloat. |
-| Consumer lifecycle & flow | Durable (`order-processor`), `ackWait: 30s`, `maxDeliver: 5`, `maxAckPending: 1000` | Avoid short-lived consumer churn and unneeded `deliverPolicy: all` scans; `maxDeliver` stops poison-pill loops; `maxAckPending` applies backpressure. |
+| Consumer lifecycle & flow | Durable (`default-consumer`), `ackWait: 30s`, `maxDeliver: 5`, `maxAckPending: 1000` | Avoid short-lived consumer churn and unneeded `deliverPolicy: all` scans; `maxDeliver` stops poison-pill loops; `maxAckPending` applies backpressure. |
 | Broker protocol limits | `max_payload: 1MB`, `max_pending: 64MB`, `max_connections: 64K`, `max_subscriptions: 0`, `write_deadline: 10s`, `ping_interval: 2m` | Keep `max_pending >= max_payload` (`>= 10x` peak payload) to drop slow consumers; cap `max_connections`/`max_subscriptions` per account in shared prod clusters; set worker `LimitNOFILE=800000` for high-FD prod nodes. |
 | `infra_calc` per-stream ceilings | `<= 7,000` msgs/s/stream write, `<= 10,000` ACKs/s/stream, `<= 8 KiB` socket bloat warn | Shard subjects across multiple streams before hitting per-stream Raft fsync serialization limits. |
 

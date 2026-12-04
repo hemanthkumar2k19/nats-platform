@@ -1,0 +1,352 @@
+# Cluster Management
+
+Standard Helm and NATS-guided procedures for lifecycle operations across the 3-node NATS cluster. Ensure [Overview](overview.md) prerequisites are met and see [Cluster Validation](#2-cluster-validation--cli-context-setup) for `nats-sys-user-ctx` CLI setup.
+
+---
+
+## 1. Cluster Operations
+
+### 1.1 Create
+
+Provisions namespace `nats`, auth Secrets, the 3-node `nats` cluster, `nack` controller, and `nats-surveyor` (without deploying sample `Stream` or `Consumer` resources).
+
+#### Pre-Check
+```bash
+kubectl get nodes -o wide
+```
+Expected: At least `3` worker nodes in `Ready` state (`>= 4 vCPU / 16 GB RAM`).
+
+```bash
+kubectl get storageclass
+```
+Expected: Fast SSD `StorageClass` present (e.g., `gp3` on EKS or `premium-rwo` on GKE).
+
+#### Create Namespace & Auth Secrets
+```bash
+kubectl create namespace nats
+```
+
+```bash
+export NATS_SYS_PASSWORD="<set-strong-sys-password>"
+export NATS_DEFAULT_PLATFORM_PASSWORD="<set-strong-platform-password>"
+export NATS_DEFAULT_APP_PASSWORD="<set-strong-app-password>"
+```
+
+```bash
+kubectl create secret generic nats-auth-secret -n nats --from-literal=sys-password="${NATS_SYS_PASSWORD}" --from-literal=platform-password="${NATS_DEFAULT_PLATFORM_PASSWORD}" --from-literal=app-password="${NATS_DEFAULT_APP_PASSWORD}"
+```
+
+```bash
+kubectl create secret generic default-platform-auth -n nats --from-literal=user="default-platform-user" --from-literal=password="${NATS_DEFAULT_PLATFORM_PASSWORD}"
+```
+
+```bash
+kubectl create secret generic default-app-auth -n nats --from-literal=user="default-app-user" --from-literal=password="${NATS_DEFAULT_APP_PASSWORD}"
+```
+
+#### Update Helm Repo Index
+```bash
+helm repo update
+```
+
+#### Deploy NATS Cluster (`2.15.3`)
+```bash
+helm upgrade --install nats nats/nats -n nats --version 2.15.3 -f deploy/k8s/nats/nats-values.yaml --wait
+```
+*(Pass `--set config.jetstream.fileStore.pvc.storageClassName=gp3` or `premium-rwo` if the cluster default StorageClass is not fast SSD. Add `-f deploy/k8s/nats/nats-lb-values.yaml` if exposing external L4 client ingress.)*
+
+#### Deploy NACK Controller (`0.36.0`)
+```bash
+helm upgrade --install nack nats/nack -n nats --version 0.36.0 -f deploy/k8s/nack/nack-values.yaml --wait
+```
+
+#### Deploy NATS Surveyor (`0.20.12`)
+```bash
+helm upgrade --install nats-surveyor nats/surveyor -n nats --version 0.20.12 -f deploy/k8s/nats-surveyor/nats-surveyor-values.yaml --wait
+```
+*(Apply `kubectl apply -n nats -f deploy/k8s/nats-surveyor/nats-surveyor-ingress.yaml` after filling platform annotations if external ALB metrics scraping is required.)*
+
+#### Verify
+```bash
+kubectl get pods,pvc -n nats -o wide
+```
+Expected: `3` `nats` pods (`2/2`), `1` `nack` pod (`1/1`), `1` `nats-surveyor` pod (`1/1`), and `3` `Bound` `200Gi` PVCs across distinct worker nodes. Complete CLI checks in [Section 2](#2-cluster-validation--cli-context-setup).
+
+---
+
+### 1.2 Upgrade (Version Only)
+
+Upgrades Helm chart or container image versions cleanly without changing configuration values. Kubernetes rolls `nats` pods in reverse ordinal order (`2 -> 1 -> 0`), protected by `PDB maxUnavailable: 1` and `preStop` Lame Duck Mode (`10s + 30s`).
+
+#### Pre-Check
+```bash
+helm list -n nats
+```
+Expected: `nats`, `nack`, and `nats-surveyor` all in `deployed` status.
+
+```bash
+nats --context nats-sys-user-ctx server ls
+```
+Expected: All `3` brokers (`nats-0`, `nats-1`, `nats-2`) online with an active JetStream meta leader.
+
+#### Refresh Repo & Step Down Meta Leader
+```bash
+helm repo update
+```
+
+```bash
+nats --context nats-sys-user-ctx server cluster step-down
+```
+
+#### Upgrade NATS Release
+```bash
+helm upgrade nats nats/nats -n nats --version <NEW_NATS_CHART_VERSION> -f deploy/k8s/nats/nats-values.yaml --wait
+```
+*(Add `-f deploy/k8s/nats/nats-lb-values.yaml` if the L4 LB overlay is active. Repeat with the target `--version` and `-f` values file for `nack` or `nats-surveyor` if upgrading them. Never use `--reuse-values`.)*
+
+#### Verify
+```bash
+kubectl rollout status sts/nats -n nats
+```
+Expected: `statefulset rolling update complete 3 pods at revision ...`.
+
+```bash
+nats --context nats-sys-user-ctx server ls
+```
+Expected: All `3` brokers online at the updated server version.
+
+---
+
+### 1.3 Update
+
+Applies configuration updates from `deploy/k8s/`:
+- **Config-only (`nats.conf` accounts, quotas, ACLs)**: `reloader` sidecar sends `SIGHUP` for zero-downtime live reload.
+- **Pod spec (`resources`, `env`, `GOMEMLIMIT`, `terminationGracePeriodSeconds`)**: Triggers a rolling StatefulSet restart with Lame Duck Mode.
+- **PVC size (`fileStore.pvc.size`)**: `volumeClaimTemplates` are immutable; requires manual PVC patch + `--cascade=orphan` StatefulSet recreation before `helm upgrade`.
+
+#### Pre-Check
+```bash
+git pull
+```
+Expected: Local repository clean and synced with target Git branch.
+
+```bash
+helm template nats nats/nats -n nats --version 2.15.3 -f deploy/k8s/nats/nats-values.yaml | kubectl apply -n nats --dry-run=server -f -
+```
+Expected: No YAML syntax or API validation errors on ConfigMap, Service, or PDB.
+
+#### Apply Config / Resource Update
+```bash
+helm upgrade nats nats/nats -n nats --version 2.15.3 -f deploy/k8s/nats/nats-values.yaml --wait
+```
+*(For PVC resize only, first run `kubectl patch pvc nats-js-nats-{0,1,2} -n nats -p '{"spec":{"resources":{"requests":{"storage":"<NEW_SIZE>"}}}}'` on an expandable StorageClass, then `kubectl delete sts nats -n nats --cascade=orphan`, then run the `helm upgrade` command above.)*
+
+#### Verify
+```bash
+kubectl logs -n nats nats-0 -c reloader --tail=20
+```
+Expected: Clean config reload (`SIGHUP` sent) with no errors if `nats.conf` changed.
+
+```bash
+nats --context nats-sys-user-ctx server ls
+```
+Expected: All `3` brokers online with healthy cluster quorum.
+
+---
+
+### 1.4 Add Node
+
+Scales the cluster up in **odd increments (`3 -> 5 -> 7`)** to preserve Raft quorum. Provision `>= 5` worker nodes (`4 vCPU / 16 GB`) **before** scaling so `podAntiAffinity` can schedule `nats-3` and `nats-4`.
+
+#### Pre-Check
+```bash
+kubectl get nodes -o wide
+```
+Expected: At least `5` `Ready` worker nodes available with `200Gi` PV capacity each.
+
+```bash
+nats --context nats-sys-user-ctx server ls
+```
+Expected: Existing `3` brokers online and healthy.
+
+#### Update Values & Scale Cluster (`3 -> 5`)
+Update `config.cluster.replicas: 5` in `deploy/k8s/nats/nats-values.yaml` and `config.expectedServers: 5` in `deploy/k8s/nats-surveyor/nats-surveyor-values.yaml`, commit to GitHub, then apply:
+
+```bash
+helm upgrade nats nats/nats -n nats --version 2.15.3 -f deploy/k8s/nats/nats-values.yaml --wait
+```
+
+```bash
+helm upgrade nats-surveyor nats/surveyor -n nats --version 0.20.12 -f deploy/k8s/nats-surveyor/nats-surveyor-values.yaml --wait
+```
+
+#### Verify
+```bash
+kubectl get pods,pvc -n nats -o wide
+```
+Expected: `5` `nats` pods (`2/2`) on `5` distinct worker nodes with `5` `Bound` PVCs.
+
+```bash
+nats --context nats-sys-user-ctx server ls
+```
+Expected: All `5` servers active in the cluster and JetStream meta group.
+
+---
+
+### 1.5 Remove Node
+
+Scales the cluster down in **odd increments (`5 -> 3`, removing `nats-4` and `nats-3`)**. Per official NATS guidance: **evacuate assets while running, shrink the StatefulSet (`stop` servers) first, and only then run `peer-remove` one server at a time**. Never run `peer-remove` against an active server.
+
+#### Pre-Check
+```bash
+nats --context nats-sys-user-ctx server ls
+```
+Expected: `5` servers online with healthy quorum.
+
+```bash
+nats --context nats-sys-user-ctx server report jetstream
+```
+Expected: All streams/replicas healthy across surviving brokers (`nats-0..2`) with no offline peers.
+
+#### Evacuate Leaving Brokers
+```bash
+nats --context nats-sys-user-ctx server cluster evacuate nats-4
+```
+
+```bash
+nats --context nats-sys-user-ctx server cluster evacuate nats-3
+```
+
+#### Shrink StatefulSet (`5 -> 3`) & Wait for Pod Termination
+Update `config.cluster.replicas: 3` in `deploy/k8s/nats/nats-values.yaml` and `config.expectedServers: 3` in `deploy/k8s/nats-surveyor/nats-surveyor-values.yaml`, commit to GitHub, then apply:
+
+```bash
+helm upgrade nats nats/nats -n nats --version 2.15.3 -f deploy/k8s/nats/nats-values.yaml --wait
+```
+
+```bash
+helm upgrade nats-surveyor nats/surveyor -n nats --version 0.20.12 -f deploy/k8s/nats-surveyor/nats-surveyor-values.yaml --wait
+```
+
+```bash
+kubectl wait --for=delete pod/nats-4 pod/nats-3 -n nats --timeout=120s
+```
+
+#### Remove Stopped Peers (One at a Time)
+```bash
+nats --context nats-sys-user-ctx server cluster peer-remove nats-4
+```
+
+```bash
+nats --context nats-sys-user-ctx server cluster peer-remove nats-3
+```
+
+#### Clean Up Orphaned PVCs
+```bash
+kubectl delete pvc -n nats nats-js-nats-4 nats-js-nats-3
+```
+
+#### Verify
+```bash
+kubectl get pods,pvc -n nats
+```
+Expected: `3` `nats` pods (`nats-0..2`) and `3` PVCs (`nats-js-nats-0..2`).
+
+```bash
+nats --context nats-sys-user-ctx server ls
+```
+Expected: `3` active brokers with healthy JetStream quorum.
+
+---
+
+### 1.6 Delete
+
+Decommissions NATS, NACK, Surveyor, and persisted data. Deleting PVCs permanently destroys all JetStream streams.
+
+#### Pre-Check
+```bash
+nats --context nats-sys-user-ctx server report jetstream
+```
+Expected: Confirm no unbacked-up streams remain before proceeding (back up required streams via `nats stream backup` first).
+
+#### Delete JetStream CRs & Optional Ingress
+```bash
+kubectl delete accounts,streams,consumers -n nats --all --ignore-not-found
+```
+
+```bash
+kubectl delete -n nats -f deploy/k8s/nats-surveyor/nats-surveyor-ingress.yaml --ignore-not-found
+```
+
+#### Uninstall Helm Releases
+```bash
+helm uninstall nats-surveyor nack nats -n nats
+```
+
+#### Delete PVCs, Secrets & Namespace
+```bash
+kubectl delete pvc,secret -n nats --all
+```
+
+```bash
+kubectl delete namespace nats
+```
+
+#### Clean Up Local CLI Contexts
+```bash
+nats context rm nats-sys-user-ctx -f && nats context rm nats-default-platform-user-ctx -f && nats context rm nats-default-app-user-ctx -f
+```
+
+#### Verify
+```bash
+kubectl get ns nats
+```
+Expected: `Error from server (NotFound): namespaces "nats" not found`.
+
+---
+
+## 2. Cluster Validation & CLI Context Setup
+
+Run from the repository root on the execution host after `Create` (or once per operator session) to configure NATS CLI access and verify cluster quorum.
+
+#### Start Port-Forward to `nats-svc`
+```bash
+kubectl port-forward -n nats svc/nats-svc 4222:4222 &
+```
+
+#### Extract Passwords from Kubernetes Secret
+```bash
+export NATS_SYS_PASSWORD=$(kubectl get secret nats-auth-secret -n nats -o jsonpath='{.data.sys-password}' | base64 -d)
+```
+
+```bash
+export NATS_DEFAULT_PLATFORM_PASSWORD=$(kubectl get secret nats-auth-secret -n nats -o jsonpath='{.data.platform-password}' | base64 -d)
+```
+
+```bash
+export NATS_DEFAULT_APP_PASSWORD=$(kubectl get secret nats-auth-secret -n nats -o jsonpath='{.data.app-password}' | base64 -d)
+```
+
+#### Save NATS CLI Contexts
+```bash
+nats context save nats-sys-user-ctx --server="nats://127.0.0.1:4222" --user="sys-user" --password="${NATS_SYS_PASSWORD}"
+```
+
+```bash
+nats context save nats-default-platform-user-ctx --server="nats://127.0.0.1:4222" --user="default-platform-user" --password="${NATS_DEFAULT_PLATFORM_PASSWORD}"
+```
+
+```bash
+nats context save nats-default-app-user-ctx --server="nats://127.0.0.1:4222" --user="default-app-user" --password="${NATS_DEFAULT_APP_PASSWORD}"
+```
+
+#### Validate Cluster Quorum & JetStream
+```bash
+nats --context nats-sys-user-ctx server ls
+```
+Expected: `3` servers (`nats-0`, `nats-1`, `nats-2`) online, version `2.15.x`, JetStream enabled with a healthy meta leader.
+
+```bash
+nats --context nats-sys-user-ctx server report jetstream
+```
+Expected: JetStream enabled on all `3` servers with healthy cluster metadata.

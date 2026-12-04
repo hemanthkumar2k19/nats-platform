@@ -83,12 +83,12 @@ Collect the curated Dev troubleshooting metric set below (verified against live 
 | | `nats_core_jetstream_filestore_size_bytes` | Gauge | Configured JetStream storage limit per broker. |
 | | `nats_core_jetstream_api_errors` | Counter | Failed `$JS.API.>` calls (surfaces permission errors, bad stream configs, or controller errors). |
 | | `nats_core_jetstream_api_pending` | Gauge | Queued `$JS.API.>` requests awaiting handling (detects JetStream control-plane saturation). |
-| | `nats_core_account_jetstream_storage_used` | Gauge | Per-account (`ECOMMERCE`) storage used vs account quota. |
+| | `nats_core_account_jetstream_storage_used` | Gauge | Per-account (`DEFAULT`) storage used vs account quota. |
 | | `nats_core_account_conn_count` | Gauge | Active client connections per NATS account. |
 | **Raft Quorum Health** | `nats_core_jetstream_cluster_raft_group_leader` | Gauge | `1` on Raft group leader; detects missing leaders or frequent leader elections. |
 | | `nats_core_jetstream_cluster_raft_group_replica_peer_offline` | Gauge | `1` if any Raft replica peer is offline (degraded `R=3` quorum). |
 | | `nats_core_jetstream_cluster_raft_group_replica_peer_current` | Gauge | `1` when replica is caught up; `0` detects lagging replication. |
-| **Streams & Consumers** | `nats_stream_total_bytes` | Gauge | Stored bytes per stream (`ORDERS`, etc.). |
+| **Streams & Consumers** | `nats_stream_total_bytes` | Gauge | Stored bytes per stream (`DEFAULT_STREAM`, etc.). |
 | | `nats_stream_total_messages` | Gauge | Stored message count per stream. |
 | | `nats_stream_consumer_count` | Gauge | Active consumers attached per stream. |
 | | `nats_consumer_num_pending` | Gauge | Backlog messages waiting to be consumed (detects stopped or under-scaled apps). |

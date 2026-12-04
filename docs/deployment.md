@@ -12,15 +12,15 @@
 ```mermaid
 flowchart TD
     subgraph Client_Access["Operator / Client Entry (Kubernetes Service or Local KIND)"]
-        NatsCLI["nats CLI (nats-admin + nats-orders user/password contexts)"]
+        NatsCLI["nats CLI (nats-sys-user-ctx, nats-default-platform-user-ctx, nats-default-app-user-ctx contexts)"]
         Entry["port-forward / Cluster Service (or KIND 127.0.0.1:4222 -> 30222, :8222 -> 30822)"]
     end
 
     subgraph K8s_Config["Configuration, Auth Secrets & CRDs"]
-        NatsCM["ConfigMap: nats-config (static nats.conf: $SYS + ECOMMERCE accounts)"]
-        ServerAuthSec["Secret: nats-auth-secret (sys-password, orders-password)"]
-        ClientAuthSec["Secret: orders-client-auth (user, password)"]
-        CRDs["NACK CRDs: Account (ecommerce-account) -> Stream (orders-stream) -> Consumer (order-processor)"]
+        NatsCM["ConfigMap: nats-config (static nats.conf: $SYS + DEFAULT accounts)"]
+        ServerAuthSec["Secret: nats-auth-secret (sys-password, platform-password, app-password)"]
+        ClientAuthSec["Secret: default-platform-auth (default-platform-user, password)"]
+        CRDs["NACK CRDs: Account (default-account) -> Stream (default-stream) -> Consumer (default-consumer)"]
     end
 
     subgraph NACK_Layer["GitOps Controller (nats/nack)"]
@@ -65,7 +65,7 @@ flowchart TD
     ClientAuthSec -->|"Reads user/password via Account CR"| NackDep
     NackDep -->|"nats://nats-svc:4222 ($JS.API.>)"| ClientSvc
 
-    ServerAuthSec -.->|"sys-password env (platform-admin)"| SurveyorDep
+    ServerAuthSec -.->|"sys-password env (sys-user)"| SurveyorDep
     SurveyorDep -->|"nats://nats-svc:4222 ($SYS pings, jsz=all, raftz)"| ClientSvc
     SurveyorSvc --> SurveyorDep
 
@@ -73,9 +73,9 @@ flowchart TD
     ClientSvc --> C1
     ClientSvc --> C2
 
-    ServerAuthSec -.->|"container.env ($NATS_SYS_PASSWORD, $NATS_ORDERS_PASSWORD)"| Pod0
-    ServerAuthSec -.->|"container.env ($NATS_SYS_PASSWORD, $NATS_ORDERS_PASSWORD)"| Pod1
-    ServerAuthSec -.->|"container.env ($NATS_SYS_PASSWORD, $NATS_ORDERS_PASSWORD)"| Pod2
+    ServerAuthSec -.->|"container.env ($NATS_SYS_PASSWORD, $NATS_DEFAULT_PLATFORM_PASSWORD, $NATS_DEFAULT_APP_PASSWORD)"| Pod0
+    ServerAuthSec -.->|"container.env ($NATS_SYS_PASSWORD, $NATS_DEFAULT_PLATFORM_PASSWORD, $NATS_DEFAULT_APP_PASSWORD)"| Pod1
+    ServerAuthSec -.->|"container.env ($NATS_SYS_PASSWORD, $NATS_DEFAULT_PLATFORM_PASSWORD, $NATS_DEFAULT_APP_PASSWORD)"| Pod2
 
     NatsCM -.->|"Mounted /etc/nats-config/nats.conf"| Pod0
     NatsCM -.->|"Mounted /etc/nats-config/nats.conf"| Pod1
@@ -99,20 +99,20 @@ flowchart TD
 | StatefulSet | nats | Runs 3 NATS broker pods with config reloader sidecars | Replicas 3, max 1 pod per node via podAntiAffinity, LDM preStop 10s + 30s, termination grace 60s, CPU 1000m/3000m, RAM 4Gi/12Gi, GOMEMLIMIT 9600MiB (scaled down on KIND). |
 | Service | nats-svc | Client and monitoring entrypoint | ClusterIP by default for Managed K8s (`service.name: "nats-svc"`); optional L4 TCP:4222 LoadBalancer via deploy/k8s/nats/nats-lb-values.yaml; NodePort 4222 to 30222 and 8222 to 30822 via deploy/local/nats-local-values.yaml for KIND. |
 | Service | nats-headless | Internal pod DNS and cluster peer discovery | ClusterIP None; exposes ports 4222, 8222, and 6222 for routes and Raft; publishes unready pods. |
-| ConfigMap | nats-config | Stores generated static nats.conf | Mounted at /etc/nats-config/nats.conf; defines $SYS and bounded ECOMMERCE quotas (max_file 180GB, 1536MB on KIND) using env var passwords. |
+| ConfigMap | nats-config | Stores generated static nats.conf | Mounted at /etc/nats-config/nats.conf; defines $SYS and bounded DEFAULT quotas (max_file 180GB, 1536MB on KIND) with 3-tier SBAC users via env var passwords. |
 | PersistentVolumeClaim | nats-js-nats-0, nats-js-nats-1, nats-js-nats-2 | Durable JetStream FileStore WAL and R3 replicas | Provisioned from separate PV quota (separate from 100GiB node OS disk): 200Gi, cluster default or gp3/premium-rwo, maxSize 140Gi; 2Gi standard / 1Gi maxSize on KIND, mounted at /data. |
 | PodDisruptionBudget | nats | Protects Raft quorum during voluntary node drains | Created by chart default with maxUnavailable 1; NATS chart creates no ServiceAccount (uses namespace default). |
-| Secret | nats-auth-secret | Holds server account passwords (sys-password, orders-password) | Created out-of-band; injected via container.env into NATS pods and NATS_SURVEYOR_PASSWORD into Surveyor. |
+| Secret | nats-auth-secret | Holds server account passwords (sys-password, platform-password, app-password) | Created out-of-band; injected via container.env into NATS pods and NATS_SURVEYOR_PASSWORD into Surveyor. |
 | Deployment | nack | Reconciles JetStream CRDs into NATS via $JS.API.> | 1 replica (container jsc 0.25.0); runs -crd-connect, --control-loop, --namespace=nats, and --sync-interval=15s; 50m/64Mi -> 200m/128Mi, no pod affinity (shares node headroom). |
 | ServiceAccount | jetstream-controller | Kubernetes identity for the NACK controller pod | Created by NACK chart in namespace nats; bound to deployment nack. |
 | Role | jetstream-controller-role | Grants namespace-scoped watch and reconcile permissions for NACK | Allows events, secret reads, and CRUD on jetstream.nats.io resources and statuses inside namespace nats (namespaced: true). |
 | RoleBinding | jetstream-controller-role-binding | Binds NACK ServiceAccount to its Role | Scoped to namespace nats so no cluster-wide ClusterRole permissions are required. |
 | CustomResourceDefinition | accounts, streams, consumers, keyvalues, objectstores, streamtemplates (.jetstream.nats.io) | Defines JetStream v1beta2 Kubernetes APIs | Installed from NACK chart crds directory (visible with helm template --include-crds or kubectl get crd). |
-| Secret | orders-client-auth | Holds ECOMMERCE username and password | Created out-of-band; referenced by Account CR ecommerce-account via spec.user. |
-| Account | ecommerce-account | Connection profile for NACK JetStream resources | Targets nats://nats-svc:4222 using orders-client-auth Secret; must be Ready before Stream and Consumer. |
-| Stream | orders-stream | Declarative ORDERS stream (subjects orders.*) | File storage, replicas 3, maxBytes 268435456 (256MiB), maxAge 72h, maxMsgs 10000, discard old. |
-| Consumer | order-processor | Declarative pull consumer on ORDERS (orders.created) | Explicit ack, ackWait 30s, maxDeliver 5. |
-| Deployment | nats-surveyor | Optional Prometheus exporter polling 3 NATS brokers | 1 replica (0.9.13); polls $SYS as platform-admin for accounts, raftz, and jsz=all on port 7777; 50m/64Mi -> 200m/128Mi, no pod affinity (shares node headroom). |
+| Secret | default-platform-auth, default-app-auth | Holds DEFAULT Platform User and Application User credentials | Created out-of-band; default-platform-auth is referenced by Account CR default-account via spec.user. |
+| Account | default-account | Connection profile for NACK JetStream resources | Targets nats://nats-svc:4222 using default-platform-auth Secret; must be Ready before Stream and Consumer. |
+| Stream | default-stream | Declarative DEFAULT_STREAM stream (subjects default.*) | File storage, replicas 3, maxBytes 268435456 (256MiB), maxAge 72h, maxMsgs 10000, discard old. |
+| Consumer | default-consumer | Declarative pull consumer on DEFAULT_STREAM (default.events) | Explicit ack, ackWait 30s, maxDeliver 5. |
+| Deployment | nats-surveyor | Optional Prometheus exporter polling 3 NATS brokers | 1 replica (0.9.13); polls $SYS as sys-user for accounts, raftz, and jsz=all on port 7777; 50m/64Mi -> 200m/128Mi, no pod affinity (shares node headroom). |
 | Service | nats-surveyor | Exposes Surveyor /metrics and /healthz endpoints | ClusterIP on port 7777; chart ServiceMonitor and v1beta1 Ingress remain disabled by default. Apply optional deploy/k8s/nats-surveyor/nats-surveyor-ingress.yaml (networking.k8s.io/v1) for external L7 HTTP:7777 scraping. |
 | ServiceAccount | nats-surveyor | Kubernetes identity for the Surveyor pod (requires no K8s API access) | Created by chart default (serviceAccount.create: true) with no Role or ClusterRole attached; disabling it (create: false) falls back to namespace default SA with no functional impact, and automountServiceAccountToken: false can be set to skip token mounting. |
 
@@ -147,7 +147,7 @@ External boundary hops (`App/Scraper -> NLB/ALB -> ClusterIP Service -> Pods`) a
 | Intra-Cluster (FYI) | Internal | `nats` pods (`ns: nats`) | `nats` pods (`ns: nats`, `nats-headless`) | `TCP:6222` | NATS broker cluster routes & JetStream R=3 Raft | Pod-to-pod within namespace `nats` (allow if `default-deny` `NetworkPolicy` is active). |
 | Intra-Cluster (FYI) | Internal | `nack` pod (`ns: nats`) | `Service/nats-svc (ClusterIP:4222) -> nats pods (ns: nats)` | `TCP:4222` | Reconcile JetStream CRDs over `$JS.API.>` | Within namespace `nats` (allow if `default-deny` `NetworkPolicy` is active). |
 | Intra-Cluster (FYI) | Internal | `nats-surveyor` pod (`ns: nats`) | `Service/nats-svc (ClusterIP:4222) -> nats pods (ns: nats)` | `TCP:4222` | Poll `$SYS` metrics (`accounts`, `raftz`, `jsz`) | Within namespace `nats` (allow if `default-deny` `NetworkPolicy` is active). |
-| Intra-Cluster (FYI) | Egress | `nack` pod (`ns: nats`) | Kubernetes API Server | `TCP:443` (API port) | Watch `Account`/`Stream`/`Consumer` CRDs & `orders-client-auth` Secret | Required for `nack` only if strict egress `NetworkPolicy` is enforced. |
+| Intra-Cluster (FYI) | Egress | `nack` pod (`ns: nats`) | Kubernetes API Server | `TCP:443` (API port) | Watch `Account`/`Stream`/`Consumer` CRDs & `default-platform-auth` Secret | Required for `nack` only if strict egress `NetworkPolicy` is enforced. |
 | Intra-Cluster (FYI) | Egress | All pods in `ns: nats` (`nats`, `nack`, `nats-surveyor`) | `kube-system` / CoreDNS | `UDP/TCP:53` | Resolve `nats`, `nats-headless`, and peer pod DNS | Standard cluster DNS (allow if strict egress `NetworkPolicy` is enforced). |
 | Cross-Cluster (Not Used) | N/A | Remote NATS Clusters | `nats` pods (`ns: nats`) | `TCP:7222` / `7422` | NATS Gateway / Leafnode federation | Disabled in this deployment; no firewall or LB rules needed. |
 

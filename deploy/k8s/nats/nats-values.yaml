@@ -125,9 +125,9 @@ config:
     accounts:
       $SYS:
         users:
-          - user: platform-admin
+          - user: sys-user
             password: << $NATS_SYS_PASSWORD >>
-      ECOMMERCE:
+      DEFAULT:
         # Bounded per-account JetStream quota (accounts for R=3 replication across 3 nodes).
         # 180GB cluster-wide = 60GB per node inside 140Gi fileStore.maxSize.
         # Wrap size units in << ... >> so Helm renders them unquoted in nats.conf.
@@ -137,34 +137,82 @@ config:
           max_streams: 10
           max_consumers: 50
         users:
-          - user: orders-client
-            password: << $NATS_ORDERS_PASSWORD >>
+          # Platform User (tenant JetStream control plane + NACK reconciliation)
+          - user: default-platform-user
+            password: << $NATS_DEFAULT_PLATFORM_PASSWORD >>
             permissions:
               publish:
                 allow:
-                  - "orders.>"
-                  - "$JS.API.>"
-                  - "$JS.ACK.>"
+                  - "$JS.API.STREAM.>"
+                  - "$JS.API.CONSUMER.>"
+                  - "$JS.API.ACCOUNT.>"
+                  - "$JS.API.INFO"
                   - "_INBOX.>"
+                  - "default.>"
+                deny:
+                  - "$JS.API.ACCOUNT.PURGE"
+                  - "$JS.API.STREAM.MSG.DELETE.>"
+                  - "$JS.API.META.>"
+                  - "$JS.API.SERVER.>"
+                  - "$SYS.>"
               subscribe:
                 allow:
-                  - "orders.>"
-                  - "$JS.API.>"
-                  - "$JS.ACK.>"
                   - "_INBOX.>"
+                deny:
+                  - "$SYS.>"
+          # Application User (least-privilege data plane for DEFAULT_STREAM / default-consumer)
+          - user: default-app-user
+            password: << $NATS_DEFAULT_APP_PASSWORD >>
+            permissions:
+              publish:
+                allow:
+                  - "default.>"
+                  - "$JS.API.CONSUMER.MSG.NEXT.DEFAULT_STREAM.default-consumer"
+                  - "$JS.ACK.DEFAULT_STREAM.default-consumer.>"
+                  - "$JS.API.CONSUMER.INFO.DEFAULT_STREAM.default-consumer"
+                  - "$JS.API.STREAM.INFO.DEFAULT_STREAM"
+                  - "$JS.API.STREAM.MSG.GET.DEFAULT_STREAM"
+                  - "$JS.API.DIRECT.GET.DEFAULT_STREAM.>"
+                deny:
+                  - "$JS.API.STREAM.CREATE.>"
+                  - "$JS.API.STREAM.UPDATE.>"
+                  - "$JS.API.STREAM.DELETE.>"
+                  - "$JS.API.STREAM.PURGE.>"
+                  - "$JS.API.STREAM.MSG.DELETE.>"
+                  - "$JS.API.STREAM.SNAPSHOT.>"
+                  - "$JS.API.STREAM.RESTORE.>"
+                  - "$JS.API.STREAM.LIST"
+                  - "$JS.API.STREAM.NAMES"
+                  - "$JS.API.CONSUMER.CREATE.>"
+                  - "$JS.API.CONSUMER.DELETE.>"
+                  - "$JS.API.CONSUMER.PAUSE.>"
+                  - "$JS.API.CONSUMER.LIST.>"
+                  - "$JS.API.CONSUMER.NAMES.>"
+                  - "$JS.API.*.LEADER.STEPDOWN.>"
+                  - "$JS.API.*.PEER.>"
+                  - "$JS.API.META.>"
+                  - "$JS.API.SERVER.>"
+                  - "$JS.API.ACCOUNT.>"
+                  - "$SYS.>"
+              subscribe:
+                allow:
+                  - "default.>"
+                  - "_INBOX.>"
+                deny:
+                  - "$SYS.>"
   # patch: []
 
 # ------------------------------------------------------------------------------
 # StatefulSet -> Pod Template -> Containers
 # ------------------------------------------------------------------------------
 container:
-  # image:
-  #   repository: nats
-  #   tag: 2.15.3-alpine
-  #   pullPolicy:
-  #   registry:
-  #   digest:
-  #   fullImageName:
+  image:
+    repository: nats
+    tag: 2.15.3-alpine
+    # pullPolicy:
+    # registry:
+    # digest:
+    # fullImageName:
   # ports: {}
   # Passwords are sourced from K8s Secret nats-auth-secret rather than stored
   # plaintext in Helm values or the rendered nats-config ConfigMap.
@@ -176,11 +224,16 @@ container:
         secretKeyRef:
           name: nats-auth-secret
           key: sys-password
-    NATS_ORDERS_PASSWORD:
+    NATS_DEFAULT_PLATFORM_PASSWORD:
       valueFrom:
         secretKeyRef:
           name: nats-auth-secret
-          key: orders-password
+          key: platform-password
+    NATS_DEFAULT_APP_PASSWORD:
+      valueFrom:
+        secretKeyRef:
+          name: nats-auth-secret
+          key: app-password
   # startupProbe: {}
   # readinessProbe: {}
   # livenessProbe: {}
@@ -197,10 +250,10 @@ container:
       memory: 12Gi
 
 reloader:
-  # enabled: true
-  # image:
-  #   repository: natsio/nats-server-config-reloader
-  #   tag: 0.25.0
+  enabled: true
+  image:
+    repository: natsio/nats-server-config-reloader
+    tag: 0.25.0
   # env: {}
   # Lightweight config-file watcher only (~10 MB idle); does not scale with node size.
   merge:

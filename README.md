@@ -1,6 +1,6 @@
 # NATS Kubernetes Deployment
 
-Standard deployment manifests and Helm values for running a 3-node **NATS JetStream** cluster on Kubernetes with static `nats.conf` **Username/Password authentication and authorization**, Kubernetes Secret password injection, and declarative JetStream management via **NACK** (`Account`, `Stream`, `Consumer` CRDs).
+Standard deployment manifests and Helm values for running a 3-node **NATS JetStream** cluster on Kubernetes with static `nats.conf` **3-tier Role-Based AuthN/AuthZ** (`System Operator`, `Platform User`, and `Application User`), Kubernetes Secret password injection, and declarative JetStream management via **NACK** (`Account`, `Stream`, `Consumer` CRDs).
 
 - Target audience: **SRE and Platform Teams** deploying to Managed Kubernetes clusters (EKS, GKE, AKS, OpenShift).
 
@@ -14,17 +14,18 @@ Standard deployment manifests and Helm values for running a 3-node **NATS JetStr
 `-- deploy/
     `-- k8s/
         |-- nats/
-        |   |-- nats-values.yaml              # 3-node NATS JetStream + static nats.conf accounts
-        |   `-- nats-lb-values.yaml           # Optional L4 LoadBalancer overlay (TCP 4222)
+        |   |-- nats-values.yaml                  # 3-node NATS JetStream + static nats.conf accounts
+        |   `-- nats-lb-values.yaml               # Optional L4 LoadBalancer overlay (TCP 4222)
         |-- nack/
-        |   |-- nack-values.yaml              # NACK controller (-crd-connect, --control-loop)
-        |   |-- nack-account.yaml             # Account CRD referencing orders-client-auth Secret
-        |   |-- 02-user-secret.yaml.example   # Example Secret manifests (nats-auth-secret, orders-client-auth)
-        |   |-- 03-stream.yaml                # ORDERS JetStream stream (replicas: 3)
-        |   `-- 04-consumer.yaml              # order-processor durable pull consumer
+        |   |-- nack-values.yaml                  # NACK controller (-crd-connect, --control-loop)
+        |   `-- defaults/                         # Default reference & initial smoke-test resources
+        |       |-- 01-account.yaml               # Default Account CRD (DEFAULT -> default-platform-auth)
+        |       |-- 02-user-secret.yaml.example   # Example Secret manifests (3-tier auth secrets)
+        |       |-- 03-stream.yaml                # DEFAULT_STREAM JetStream stream (replicas: 3)
+        |       `-- 04-consumer.yaml              # default-consumer durable pull consumer
         `-- nats-surveyor/
-            |-- nats-surveyor-values.yaml     # NATS Surveyor Prometheus exporter ($SYS metrics)
-            `-- nats-surveyor-ingress.yaml    # Optional L7 v1 Ingress (HTTP 7777 /metrics)
+            |-- nats-surveyor-values.yaml         # NATS Surveyor Prometheus exporter ($SYS metrics)
+            `-- nats-surveyor-ingress.yaml        # Optional L7 v1 Ingress (HTTP 7777 /metrics)
 ```
 
 ---
@@ -47,28 +48,35 @@ Review these two environment-specific settings in [deploy/k8s/nats/nats-values.y
 
 ## 1. Create Namespace & Auth Secrets
 
-`deploy/k8s/nats/nats-values.yaml` keeps passwords out of Helm values and the rendered `nats-config` ConfigMap. NATS broker pods inject passwords via `container.env` (`secretKeyRef` to `nats-auth-secret`), and NACK reads `orders-client-auth` via `nack-account.yaml`.
+`deploy/k8s/nats/nats-values.yaml` keeps passwords out of Helm values and the rendered `nats-config` ConfigMap. NATS broker pods inject passwords via `container.env` (`secretKeyRef` to `nats-auth-secret`), and NACK reads `default-platform-auth` via `deploy/k8s/nack/defaults/01-account.yaml`.
 
-Create the `nats` namespace and both Secrets (in shared/production clusters, provision these via External Secrets Operator, Vault, or Sealed Secrets):
+Create the `nats` namespace and auth Secrets (in shared/production clusters, provision these via External Secrets Operator, Vault, or Sealed Secrets):
 
 ```bash
 kubectl create namespace nats
 
 export NATS_SYS_PASSWORD="<set-strong-sys-password>"
-export NATS_ORDERS_PASSWORD="<set-strong-orders-password>"
+export NATS_DEFAULT_PLATFORM_PASSWORD="<set-strong-platform-password>"
+export NATS_DEFAULT_APP_PASSWORD="<set-strong-app-password>"
 
 kubectl create secret generic nats-auth-secret \
   -n nats \
   --from-literal=sys-password="${NATS_SYS_PASSWORD}" \
-  --from-literal=orders-password="${NATS_ORDERS_PASSWORD}"
+  --from-literal=platform-password="${NATS_DEFAULT_PLATFORM_PASSWORD}" \
+  --from-literal=app-password="${NATS_DEFAULT_APP_PASSWORD}"
 
-kubectl create secret generic orders-client-auth \
+kubectl create secret generic default-platform-auth \
   -n nats \
-  --from-literal=user="orders-client" \
-  --from-literal=password="${NATS_ORDERS_PASSWORD}"
+  --from-literal=user="default-platform-user" \
+  --from-literal=password="${NATS_DEFAULT_PLATFORM_PASSWORD}"
+
+kubectl create secret generic default-app-auth \
+  -n nats \
+  --from-literal=user="default-app-user" \
+  --from-literal=password="${NATS_DEFAULT_APP_PASSWORD}"
 ```
 
-Alternatively, copy `deploy/k8s/nack/02-user-secret.yaml.example` to `deploy/k8s/nack/02-user-secret.yaml` (gitignored), replace the placeholder passwords, and apply it with `kubectl apply -n nats -f deploy/k8s/nack/02-user-secret.yaml`.
+Alternatively, copy `deploy/k8s/nack/defaults/02-user-secret.yaml.example` to `deploy/k8s/nack/defaults/02-user-secret.yaml` (gitignored), replace the placeholder passwords, and apply it with `kubectl apply -n nats -f deploy/k8s/nack/defaults/02-user-secret.yaml`.
 
 ---
 
@@ -95,12 +103,14 @@ kubectl get pvc -n nats
 ```
 
 Static `nats.conf` configuration summary:
-- `system_account: $SYS` with user `platform-admin` (cluster telemetry and `$SYS` queries).
-- `accounts.ECOMMERCE` with bounded JetStream quotas (`max_file: << 180GB >>` cluster-wide = `60GB` per node at `R=3` inside `140Gi` `fileStore.maxSize`, `max_streams: 10`, `max_consumers: 50`) and user `orders-client`, scoped to `orders.>`, `$JS.API.>`, `$JS.ACK.>`, and `_INBOX.>`.
+- `system_account: $SYS` with System Operator user `sys-user` (cluster telemetry and `$SYS` queries).
+- `accounts.DEFAULT` with bounded JetStream quotas (`max_file: << 180GB >>` cluster-wide = `60GB` per node at `R=3` inside `140Gi` `fileStore.maxSize`, `max_streams: 10`, `max_consumers: 50`) and two scoped roles:
+  - `default-platform-user`: JetStream admin control plane (`$JS.API.STREAM.>`, `$JS.API.CONSUMER.>`, `$JS.API.ACCOUNT.>`, `$JS.API.INFO`), explicitly denying `$JS.API.ACCOUNT.PURGE`, `$JS.API.STREAM.MSG.DELETE.>`, `$JS.API.META.>`, `$JS.API.SERVER.>`, and `$SYS.>`.
+  - `default-app-user`: Least-privilege data plane scoped to `default.>`, `DEFAULT_STREAM` / `default-consumer` pull/ACK subjects, and `_INBOX.>`, denying all stream/consumer/account admin mutations and `$SYS.>`.
 
 ---
 
-## 3. Deploy NACK & Sample JetStream CRDs
+## 3. Deploy NACK & Default Reference CRDs
 
 Install the NACK JetStream controller (`-crd-connect`, `--control-loop`, namespace-scoped `Role`/`RoleBinding`):
 
@@ -112,14 +122,14 @@ helm upgrade --install nack nats/nack \
   --wait
 ```
 
-Apply the `Account` CRD first, wait for `Ready=True`, then apply the `Stream` and `Consumer` sample CRDs:
+For initial smoke testing (or as a template when onboarding new tenants), apply the `Account` CRD first, wait for `Ready=True`, then apply the default `Stream` and `Consumer` CRDs:
 
 ```bash
-kubectl apply -n nats -f deploy/k8s/nack/nack-account.yaml
-kubectl wait --for=condition=Ready account/ecommerce-account -n nats --timeout=60s
+kubectl apply -n nats -f deploy/k8s/nack/defaults/01-account.yaml
+kubectl wait --for=condition=Ready account/default-account -n nats --timeout=60s
 
-kubectl apply -n nats -f deploy/k8s/nack/03-stream.yaml
-kubectl apply -n nats -f deploy/k8s/nack/04-consumer.yaml
+kubectl apply -n nats -f deploy/k8s/nack/defaults/03-stream.yaml
+kubectl apply -n nats -f deploy/k8s/nack/defaults/04-consumer.yaml
 ```
 
 Verify CRD reconciliation:
@@ -132,7 +142,7 @@ kubectl get accounts,streams,consumers -n nats
 
 ## 4. Deploy NATS Surveyor (Optional Observability)
 
-Install `nats/surveyor` to export cluster, account, Raft, and JetStream Prometheus metrics on port `7777` (`/metrics`). It reuses `platform-admin` and `nats-auth-secret` (`sys-password`) configured in Section 1:
+Install `nats/surveyor` to export cluster, account, Raft, and JetStream Prometheus metrics on port `7777` (`/metrics`). It reuses `sys-user` and `nats-auth-secret` (`sys-password`) configured in Section 1:
 
 ```bash
 helm upgrade --install nats-surveyor nats/surveyor \
@@ -156,46 +166,55 @@ From an operator workstation, port-forward the `nats-svc` Service (`ClusterIP`):
 kubectl port-forward -n nats svc/nats-svc 4222:4222
 ```
 
-In a second terminal, save CLI contexts for `$SYS` admin and `ECOMMERCE` client verification:
+In a second terminal, save CLI contexts for `$SYS` System Operator, Platform User, and Application User verification:
 
 ```bash
-nats context save nats-admin \
+nats context save nats-sys-user-ctx \
   --server="nats://127.0.0.1:4222" \
-  --user="platform-admin" \
+  --user="sys-user" \
   --password="${NATS_SYS_PASSWORD}"
 
-nats context save nats-orders \
+nats context save nats-default-platform-user-ctx \
   --server="nats://127.0.0.1:4222" \
-  --user="orders-client" \
-  --password="${NATS_ORDERS_PASSWORD}"
+  --user="default-platform-user" \
+  --password="${NATS_DEFAULT_PLATFORM_PASSWORD}"
+
+nats context save nats-default-app-user-ctx \
+  --server="nats://127.0.0.1:4222" \
+  --user="default-app-user" \
+  --password="${NATS_DEFAULT_APP_PASSWORD}"
 ```
 
 ### 5.2 Cluster & JetStream Checks
 
 ```bash
 # Confirm 3-node cluster topology via $SYS account
-nats --context nats-admin server ls
+nats --context nats-sys-user-ctx server ls
 
 # Check HTTP monitor endpoint (in another terminal: kubectl port-forward -n nats pod/nats-0 8222:8222)
 curl -s http://127.0.0.1:8222/varz | head -n 20
 
-# Confirm ORDERS stream (replicas: 3) and order-processor consumer
-nats --context nats-orders stream info ORDERS
-nats --context nats-orders consumer info ORDERS order-processor
+# Confirm DEFAULT_STREAM (replicas: 3) and default-consumer via Platform User
+nats --context nats-default-platform-user-ctx stream info DEFAULT_STREAM
+nats --context nats-default-platform-user-ctx consumer info DEFAULT_STREAM default-consumer
 ```
 
-### 5.3 AuthN / AuthZ Checks
+### 5.3 AuthN / AuthZ Checks (3-Tier SBAC)
 
 ```bash
-# 1. Allowed subject: publish and consume an order event
-nats --context nats-orders pub orders.created '{"orderId":"ord-100","amount":49}'
-nats --context nats-orders consumer next ORDERS order-processor --count 1
+# 1. Application User allowed data plane: publish and pull from default-consumer
+nats --context nats-default-app-user-ctx pub default.events '{"eventId":"evt-100","status":"ok"}'
+nats --context nats-default-app-user-ctx consumer next DEFAULT_STREAM default-consumer --count 1
 
-# 2. Denied subject: must fail with Permissions Violation
-nats --context nats-orders pub finance.audit "blocked"
+# 2. Application User denied admin/foreign subjects: must fail with Permissions Violation
+nats --context nats-default-app-user-ctx stream ls
+nats --context nats-default-app-user-ctx pub audit.restricted "blocked"
 
-# 3. Unauthenticated publish: must fail with Authorization Violation
-nats --server nats://127.0.0.1:4222 pub orders.created "blocked"
+# 3. Platform User denied $SYS / cluster-meta subjects: must fail with Permissions Violation
+nats --context nats-default-platform-user-ctx req '$SYS.REQ.SERVER.PING' ""
+
+# 4. Unauthenticated publish: must fail with Authorization Violation
+nats --server nats://127.0.0.1:4222 pub default.events "blocked"
 ```
 
 ### 5.4 Pod Failover Check (R3 Quorum)
@@ -205,7 +224,7 @@ Delete one NATS broker pod while verifying that the 3-replica Raft stream stays 
 ```bash
 kubectl delete pod -n nats nats-0
 kubectl wait --for=condition=Ready pod/nats-0 -n nats --timeout=120s
-nats --context nats-orders stream info ORDERS
+nats --context nats-default-platform-user-ctx stream info DEFAULT_STREAM
 ```
 
 ### 5.5 Surveyor Metrics Check (If Installed)
@@ -222,9 +241,9 @@ curl -s http://localhost:7777/metrics | grep -E "nats_(varz|jetstream|raftz|acco
 Delete the JetStream CRDs, uninstall the Helm releases, and remove the namespace/PVCs if decommissioning completely:
 
 ```bash
-kubectl delete -n nats -f deploy/k8s/nack/04-consumer.yaml \
-  -f deploy/k8s/nack/03-stream.yaml \
-  -f deploy/k8s/nack/nack-account.yaml
+kubectl delete -n nats -f deploy/k8s/nack/defaults/04-consumer.yaml \
+  -f deploy/k8s/nack/defaults/03-stream.yaml \
+  -f deploy/k8s/nack/defaults/01-account.yaml
 
 helm uninstall nats-surveyor -n nats
 helm uninstall nack -n nats
@@ -232,6 +251,7 @@ helm uninstall nats -n nats
 kubectl delete pvc,secret -n nats --all
 kubectl delete namespace nats
 
-nats context rm nats-admin -f
-nats context rm nats-orders -f
+nats context rm nats-sys-user-ctx -f
+nats context rm nats-default-platform-user-ctx -f
+nats context rm nats-default-app-user-ctx -f
 ```

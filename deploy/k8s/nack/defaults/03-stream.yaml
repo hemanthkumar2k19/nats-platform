@@ -1,18 +1,18 @@
-# NACK Stream CRD
+# Default NACK Stream CRD (Reference & Initial Smoke-Test Resource)
 # Reference schema from: kubectl explain stream.spec --recursive (jetstream.nats.io/v1beta2)
-# Active settings for this demo are uncommented; optional settings remain
-# commented for reference.
+# Active settings serve as both the initial test stream and the copyable template
+# for new tenant streams; optional settings remain commented for reference.
 apiVersion: jetstream.nats.io/v1beta2
 kind: Stream
 metadata:
-  name: orders-stream
+  name: default-stream
 spec:
   # Core stream identity, subjects, storage (file | memory), and replication
-  name: ORDERS
+  name: DEFAULT_STREAM
   # description: ""
   # metadata: {}
   subjects:
-    - "orders.*"
+    - "default.*"
   storage: file
   replicas: 3
   # compression: none
@@ -24,8 +24,8 @@ spec:
   #   tags: []
 
   # Retention (limits | interest | workqueue), discard (old | new), and quotas
-  # Sample stream quota sized at 256MiB for Managed K8s Dev validation;
-  # raise maxBytes (e.g. 10737418240 for 10GiB) and maxMsgs for larger Dev streams.
+  # Sized at 256MiB as a safe default smoke-test ceiling; raise maxBytes
+  # (e.g. 10737418240 for 10GiB) and maxMsgs for larger tenant streams.
   retention: limits
   maxAge: 72h
   maxMsgs: 10000
@@ -92,7 +92,7 @@ spec:
   #         dest: ""
 
   # Account binding (active) or per-stream connection overrides
-  account: ecommerce-account
+  account: default-account
   # servers: []
   # creds: ""
   # nkey: ""

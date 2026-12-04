@@ -14,7 +14,7 @@ config:
       maxSize: 1Gi
   merge:
     accounts:
-      ECOMMERCE:
+      DEFAULT:
         jetstream:
           # Wrap size units in << ... >> so Helm renders them unquoted in nats.conf
           max_file: << 1536MB >>

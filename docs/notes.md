@@ -62,28 +62,28 @@ NATS JetStream uses Raft replication across pods and requires low-latency block 
 ```text
 # HELP nats_consumer_ack_floor_consumer_seq Number of ack floor consumer seq from a consumer
 # TYPE nats_consumer_ack_floor_consumer_seq gauge
-nats_consumer_ack_floor_consumer_seq{account="ECOMMERCE",account_name="ECOMMERCE",cluster_name="nats",consumer_leader="nats-2",consumer_name="order-processor",raft_group="C-R3F-Ls56LEuI",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2",stream="ORDERS",stream_leader="nats-2"} 0
+nats_consumer_ack_floor_consumer_seq{account="DEFAULT",account_name="DEFAULT",cluster_name="nats",consumer_leader="nats-2",consumer_name="default-consumer",raft_group="C-R3F-Ls56LEuI",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2",stream="DEFAULT_STREAM",stream_leader="nats-2"} 0
 # HELP nats_consumer_ack_floor_stream_seq Number of ack floor stream seq from a consumer
 # TYPE nats_consumer_ack_floor_stream_seq gauge
-nats_consumer_ack_floor_stream_seq{account="ECOMMERCE",account_name="ECOMMERCE",cluster_name="nats",consumer_leader="nats-2",consumer_name="order-processor",raft_group="C-R3F-Ls56LEuI",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2",stream="ORDERS",stream_leader="nats-2"} 0
+nats_consumer_ack_floor_stream_seq{account="DEFAULT",account_name="DEFAULT",cluster_name="nats",consumer_leader="nats-2",consumer_name="default-consumer",raft_group="C-R3F-Ls56LEuI",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2",stream="DEFAULT_STREAM",stream_leader="nats-2"} 0
 # HELP nats_consumer_delivered_consumer_seq Latest consumer sequence number of a stream consumer
 # TYPE nats_consumer_delivered_consumer_seq gauge
-nats_consumer_delivered_consumer_seq{account="ECOMMERCE",account_name="ECOMMERCE",cluster_name="nats",consumer_leader="nats-2",consumer_name="order-processor",raft_group="C-R3F-Ls56LEuI",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2",stream="ORDERS",stream_leader="nats-2"} 0
+nats_consumer_delivered_consumer_seq{account="DEFAULT",account_name="DEFAULT",cluster_name="nats",consumer_leader="nats-2",consumer_name="default-consumer",raft_group="C-R3F-Ls56LEuI",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2",stream="DEFAULT_STREAM",stream_leader="nats-2"} 0
 # HELP nats_consumer_delivered_stream_seq Latest stream sequence number of a stream
 # TYPE nats_consumer_delivered_stream_seq gauge
-nats_consumer_delivered_stream_seq{account="ECOMMERCE",account_name="ECOMMERCE",cluster_name="nats",consumer_leader="nats-2",consumer_name="order-processor",raft_group="C-R3F-Ls56LEuI",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2",stream="ORDERS",stream_leader="nats-2"} 0
+nats_consumer_delivered_stream_seq{account="DEFAULT",account_name="DEFAULT",cluster_name="nats",consumer_leader="nats-2",consumer_name="default-consumer",raft_group="C-R3F-Ls56LEuI",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2",stream="DEFAULT_STREAM",stream_leader="nats-2"} 0
 # HELP nats_consumer_num_ack_pending Number of pending acks from a consumer
 # TYPE nats_consumer_num_ack_pending gauge
-nats_consumer_num_ack_pending{account="ECOMMERCE",account_name="ECOMMERCE",cluster_name="nats",consumer_leader="nats-2",consumer_name="order-processor",raft_group="C-R3F-Ls56LEuI",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2",stream="ORDERS",stream_leader="nats-2"} 0
+nats_consumer_num_ack_pending{account="DEFAULT",account_name="DEFAULT",cluster_name="nats",consumer_leader="nats-2",consumer_name="default-consumer",raft_group="C-R3F-Ls56LEuI",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2",stream="DEFAULT_STREAM",stream_leader="nats-2"} 0
 # HELP nats_consumer_num_pending Number of pending messages from a consumer
 # TYPE nats_consumer_num_pending gauge
-nats_consumer_num_pending{account="ECOMMERCE",account_name="ECOMMERCE",cluster_name="nats",consumer_leader="nats-2",consumer_name="order-processor",raft_group="C-R3F-Ls56LEuI",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2",stream="ORDERS",stream_leader="nats-2"} 0
+nats_consumer_num_pending{account="DEFAULT",account_name="DEFAULT",cluster_name="nats",consumer_leader="nats-2",consumer_name="default-consumer",raft_group="C-R3F-Ls56LEuI",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2",stream="DEFAULT_STREAM",stream_leader="nats-2"} 0
 # HELP nats_consumer_num_redelivered Number of redelivered messages from a consumer
 # TYPE nats_consumer_num_redelivered gauge
-nats_consumer_num_redelivered{account="ECOMMERCE",account_name="ECOMMERCE",cluster_name="nats",consumer_leader="nats-2",consumer_name="order-processor",raft_group="C-R3F-Ls56LEuI",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2",stream="ORDERS",stream_leader="nats-2"} 0
+nats_consumer_num_redelivered{account="DEFAULT",account_name="DEFAULT",cluster_name="nats",consumer_leader="nats-2",consumer_name="default-consumer",raft_group="C-R3F-Ls56LEuI",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2",stream="DEFAULT_STREAM",stream_leader="nats-2"} 0
 # HELP nats_consumer_num_waiting Number of inflight fetch requests from a pull consumer
 # TYPE nats_consumer_num_waiting gauge
-nats_consumer_num_waiting{account="ECOMMERCE",account_name="ECOMMERCE",cluster_name="nats",consumer_leader="nats-2",consumer_name="order-processor",raft_group="C-R3F-Ls56LEuI",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2",stream="ORDERS",stream_leader="nats-2"} 0
+nats_consumer_num_waiting{account="DEFAULT",account_name="DEFAULT",cluster_name="nats",consumer_leader="nats-2",consumer_name="default-consumer",raft_group="C-R3F-Ls56LEuI",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2",stream="DEFAULT_STREAM",stream_leader="nats-2"} 0
 # HELP nats_core_account_bytes_recv The number of bytes received on this account across all connections
 # TYPE nats_core_account_bytes_recv counter
 nats_core_account_bytes_recv{account="$G",account_name="$G",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 0
@@ -92,9 +92,9 @@ nats_core_account_bytes_recv{account="$G",account_name="$G",server_cluster="nats
 nats_core_account_bytes_recv{account="$SYS",account_name="$SYS",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 295485
 nats_core_account_bytes_recv{account="$SYS",account_name="$SYS",server_cluster="nats",server_id="NCJZR4VIBP2KK5RRPQJWJDNQZHZIJRGPY4HWZKZDMG7FD6ZI5DAQMR32",server_name="nats-0"} 300520
 nats_core_account_bytes_recv{account="$SYS",account_name="$SYS",server_cluster="nats",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2"} 287505
-nats_core_account_bytes_recv{account="ECOMMERCE",account_name="ECOMMERCE",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 84
-nats_core_account_bytes_recv{account="ECOMMERCE",account_name="ECOMMERCE",server_cluster="nats",server_id="NCJZR4VIBP2KK5RRPQJWJDNQZHZIJRGPY4HWZKZDMG7FD6ZI5DAQMR32",server_name="nats-0"} 802
-nats_core_account_bytes_recv{account="ECOMMERCE",account_name="ECOMMERCE",server_cluster="nats",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2"} 785
+nats_core_account_bytes_recv{account="DEFAULT",account_name="DEFAULT",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 84
+nats_core_account_bytes_recv{account="DEFAULT",account_name="DEFAULT",server_cluster="nats",server_id="NCJZR4VIBP2KK5RRPQJWJDNQZHZIJRGPY4HWZKZDMG7FD6ZI5DAQMR32",server_name="nats-0"} 802
+nats_core_account_bytes_recv{account="DEFAULT",account_name="DEFAULT",server_cluster="nats",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2"} 785
 # HELP nats_core_account_bytes_sent The number of bytes sent on this account across all connections
 # TYPE nats_core_account_bytes_sent counter
 nats_core_account_bytes_sent{account="$G",account_name="$G",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 0
@@ -103,9 +103,9 @@ nats_core_account_bytes_sent{account="$G",account_name="$G",server_cluster="nats
 nats_core_account_bytes_sent{account="$SYS",account_name="$SYS",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 274906
 nats_core_account_bytes_sent{account="$SYS",account_name="$SYS",server_cluster="nats",server_id="NCJZR4VIBP2KK5RRPQJWJDNQZHZIJRGPY4HWZKZDMG7FD6ZI5DAQMR32",server_name="nats-0"} 327615
 nats_core_account_bytes_sent{account="$SYS",account_name="$SYS",server_cluster="nats",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2"} 296298
-nats_core_account_bytes_sent{account="ECOMMERCE",account_name="ECOMMERCE",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 7989
-nats_core_account_bytes_sent{account="ECOMMERCE",account_name="ECOMMERCE",server_cluster="nats",server_id="NCJZR4VIBP2KK5RRPQJWJDNQZHZIJRGPY4HWZKZDMG7FD6ZI5DAQMR32",server_name="nats-0"} 20726
-nats_core_account_bytes_sent{account="ECOMMERCE",account_name="ECOMMERCE",server_cluster="nats",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2"} 12730
+nats_core_account_bytes_sent{account="DEFAULT",account_name="DEFAULT",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 7989
+nats_core_account_bytes_sent{account="DEFAULT",account_name="DEFAULT",server_cluster="nats",server_id="NCJZR4VIBP2KK5RRPQJWJDNQZHZIJRGPY4HWZKZDMG7FD6ZI5DAQMR32",server_name="nats-0"} 20726
+nats_core_account_bytes_sent{account="DEFAULT",account_name="DEFAULT",server_cluster="nats",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2"} 12730
 # HELP nats_core_account_client_bytes_recv The number of bytes received on this account via a client connection
 # TYPE nats_core_account_client_bytes_recv counter
 nats_core_account_client_bytes_recv{account="$G",account_name="$G",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 0
@@ -114,9 +114,9 @@ nats_core_account_client_bytes_recv{account="$G",account_name="$G",server_cluste
 nats_core_account_client_bytes_recv{account="$SYS",account_name="$SYS",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 0
 nats_core_account_client_bytes_recv{account="$SYS",account_name="$SYS",server_cluster="nats",server_id="NCJZR4VIBP2KK5RRPQJWJDNQZHZIJRGPY4HWZKZDMG7FD6ZI5DAQMR32",server_name="nats-0"} 183
 nats_core_account_client_bytes_recv{account="$SYS",account_name="$SYS",server_cluster="nats",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2"} 0
-nats_core_account_client_bytes_recv{account="ECOMMERCE",account_name="ECOMMERCE",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 48
-nats_core_account_client_bytes_recv{account="ECOMMERCE",account_name="ECOMMERCE",server_cluster="nats",server_id="NCJZR4VIBP2KK5RRPQJWJDNQZHZIJRGPY4HWZKZDMG7FD6ZI5DAQMR32",server_name="nats-0"} 769
-nats_core_account_client_bytes_recv{account="ECOMMERCE",account_name="ECOMMERCE",server_cluster="nats",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2"} 785
+nats_core_account_client_bytes_recv{account="DEFAULT",account_name="DEFAULT",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 48
+nats_core_account_client_bytes_recv{account="DEFAULT",account_name="DEFAULT",server_cluster="nats",server_id="NCJZR4VIBP2KK5RRPQJWJDNQZHZIJRGPY4HWZKZDMG7FD6ZI5DAQMR32",server_name="nats-0"} 769
+nats_core_account_client_bytes_recv{account="DEFAULT",account_name="DEFAULT",server_cluster="nats",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2"} 785
 # HELP nats_core_account_client_bytes_sent The number of bytes sent on this account via a client connection
 # TYPE nats_core_account_client_bytes_sent counter
 nats_core_account_client_bytes_sent{account="$G",account_name="$G",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 0
@@ -125,9 +125,9 @@ nats_core_account_client_bytes_sent{account="$G",account_name="$G",server_cluste
 nats_core_account_client_bytes_sent{account="$SYS",account_name="$SYS",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 0
 nats_core_account_client_bytes_sent{account="$SYS",account_name="$SYS",server_cluster="nats",server_id="NCJZR4VIBP2KK5RRPQJWJDNQZHZIJRGPY4HWZKZDMG7FD6ZI5DAQMR32",server_name="nats-0"} 15492
 nats_core_account_client_bytes_sent{account="$SYS",account_name="$SYS",server_cluster="nats",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2"} 0
-nats_core_account_client_bytes_sent{account="ECOMMERCE",account_name="ECOMMERCE",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 7956
-nats_core_account_client_bytes_sent{account="ECOMMERCE",account_name="ECOMMERCE",server_cluster="nats",server_id="NCJZR4VIBP2KK5RRPQJWJDNQZHZIJRGPY4HWZKZDMG7FD6ZI5DAQMR32",server_name="nats-0"} 20690
-nats_core_account_client_bytes_sent{account="ECOMMERCE",account_name="ECOMMERCE",server_cluster="nats",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2"} 12580
+nats_core_account_client_bytes_sent{account="DEFAULT",account_name="DEFAULT",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 7956
+nats_core_account_client_bytes_sent{account="DEFAULT",account_name="DEFAULT",server_cluster="nats",server_id="NCJZR4VIBP2KK5RRPQJWJDNQZHZIJRGPY4HWZKZDMG7FD6ZI5DAQMR32",server_name="nats-0"} 20690
+nats_core_account_client_bytes_sent{account="DEFAULT",account_name="DEFAULT",server_cluster="nats",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2"} 12580
 # HELP nats_core_account_client_msgs_recv The number of messages received on this account via a client connection
 # TYPE nats_core_account_client_msgs_recv counter
 nats_core_account_client_msgs_recv{account="$G",account_name="$G",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 0
@@ -136,9 +136,9 @@ nats_core_account_client_msgs_recv{account="$G",account_name="$G",server_cluster
 nats_core_account_client_msgs_recv{account="$SYS",account_name="$SYS",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 0
 nats_core_account_client_msgs_recv{account="$SYS",account_name="$SYS",server_cluster="nats",server_id="NCJZR4VIBP2KK5RRPQJWJDNQZHZIJRGPY4HWZKZDMG7FD6ZI5DAQMR32",server_name="nats-0"} 4
 nats_core_account_client_msgs_recv{account="$SYS",account_name="$SYS",server_cluster="nats",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2"} 0
-nats_core_account_client_msgs_recv{account="ECOMMERCE",account_name="ECOMMERCE",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 15
-nats_core_account_client_msgs_recv{account="ECOMMERCE",account_name="ECOMMERCE",server_cluster="nats",server_id="NCJZR4VIBP2KK5RRPQJWJDNQZHZIJRGPY4HWZKZDMG7FD6ZI5DAQMR32",server_name="nats-0"} 24
-nats_core_account_client_msgs_recv{account="ECOMMERCE",account_name="ECOMMERCE",server_cluster="nats",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2"} 22
+nats_core_account_client_msgs_recv{account="DEFAULT",account_name="DEFAULT",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 15
+nats_core_account_client_msgs_recv{account="DEFAULT",account_name="DEFAULT",server_cluster="nats",server_id="NCJZR4VIBP2KK5RRPQJWJDNQZHZIJRGPY4HWZKZDMG7FD6ZI5DAQMR32",server_name="nats-0"} 24
+nats_core_account_client_msgs_recv{account="DEFAULT",account_name="DEFAULT",server_cluster="nats",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2"} 22
 # HELP nats_core_account_client_msgs_sent The number of messages sent on this account via a client connection
 # TYPE nats_core_account_client_msgs_sent counter
 nats_core_account_client_msgs_sent{account="$G",account_name="$G",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 0
@@ -147,9 +147,9 @@ nats_core_account_client_msgs_sent{account="$G",account_name="$G",server_cluster
 nats_core_account_client_msgs_sent{account="$SYS",account_name="$SYS",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 0
 nats_core_account_client_msgs_sent{account="$SYS",account_name="$SYS",server_cluster="nats",server_id="NCJZR4VIBP2KK5RRPQJWJDNQZHZIJRGPY4HWZKZDMG7FD6ZI5DAQMR32",server_name="nats-0"} 9
 nats_core_account_client_msgs_sent{account="$SYS",account_name="$SYS",server_cluster="nats",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2"} 0
-nats_core_account_client_msgs_sent{account="ECOMMERCE",account_name="ECOMMERCE",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 15
-nats_core_account_client_msgs_sent{account="ECOMMERCE",account_name="ECOMMERCE",server_cluster="nats",server_id="NCJZR4VIBP2KK5RRPQJWJDNQZHZIJRGPY4HWZKZDMG7FD6ZI5DAQMR32",server_name="nats-0"} 23
-nats_core_account_client_msgs_sent{account="ECOMMERCE",account_name="ECOMMERCE",server_cluster="nats",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2"} 20
+nats_core_account_client_msgs_sent{account="DEFAULT",account_name="DEFAULT",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 15
+nats_core_account_client_msgs_sent{account="DEFAULT",account_name="DEFAULT",server_cluster="nats",server_id="NCJZR4VIBP2KK5RRPQJWJDNQZHZIJRGPY4HWZKZDMG7FD6ZI5DAQMR32",server_name="nats-0"} 23
+nats_core_account_client_msgs_sent{account="DEFAULT",account_name="DEFAULT",server_cluster="nats",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2"} 20
 # HELP nats_core_account_conn_count The number of client connections to this account
 # TYPE nats_core_account_conn_count gauge
 nats_core_account_conn_count{account="$G",account_name="$G",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 0
@@ -158,9 +158,9 @@ nats_core_account_conn_count{account="$G",account_name="$G",server_cluster="nats
 nats_core_account_conn_count{account="$SYS",account_name="$SYS",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 0
 nats_core_account_conn_count{account="$SYS",account_name="$SYS",server_cluster="nats",server_id="NCJZR4VIBP2KK5RRPQJWJDNQZHZIJRGPY4HWZKZDMG7FD6ZI5DAQMR32",server_name="nats-0"} 1
 nats_core_account_conn_count{account="$SYS",account_name="$SYS",server_cluster="nats",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2"} 0
-nats_core_account_conn_count{account="ECOMMERCE",account_name="ECOMMERCE",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 1
-nats_core_account_conn_count{account="ECOMMERCE",account_name="ECOMMERCE",server_cluster="nats",server_id="NCJZR4VIBP2KK5RRPQJWJDNQZHZIJRGPY4HWZKZDMG7FD6ZI5DAQMR32",server_name="nats-0"} 0
-nats_core_account_conn_count{account="ECOMMERCE",account_name="ECOMMERCE",server_cluster="nats",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2"} 0
+nats_core_account_conn_count{account="DEFAULT",account_name="DEFAULT",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 1
+nats_core_account_conn_count{account="DEFAULT",account_name="DEFAULT",server_cluster="nats",server_id="NCJZR4VIBP2KK5RRPQJWJDNQZHZIJRGPY4HWZKZDMG7FD6ZI5DAQMR32",server_name="nats-0"} 0
+nats_core_account_conn_count{account="DEFAULT",account_name="DEFAULT",server_cluster="nats",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2"} 0
 # HELP nats_core_account_count The number of accounts detected
 # TYPE nats_core_account_count gauge
 nats_core_account_count 3
@@ -172,9 +172,9 @@ nats_core_account_gateway_bytes_recv{account="$G",account_name="$G",server_clust
 nats_core_account_gateway_bytes_recv{account="$SYS",account_name="$SYS",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 0
 nats_core_account_gateway_bytes_recv{account="$SYS",account_name="$SYS",server_cluster="nats",server_id="NCJZR4VIBP2KK5RRPQJWJDNQZHZIJRGPY4HWZKZDMG7FD6ZI5DAQMR32",server_name="nats-0"} 0
 nats_core_account_gateway_bytes_recv{account="$SYS",account_name="$SYS",server_cluster="nats",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2"} 0
-nats_core_account_gateway_bytes_recv{account="ECOMMERCE",account_name="ECOMMERCE",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 0
-nats_core_account_gateway_bytes_recv{account="ECOMMERCE",account_name="ECOMMERCE",server_cluster="nats",server_id="NCJZR4VIBP2KK5RRPQJWJDNQZHZIJRGPY4HWZKZDMG7FD6ZI5DAQMR32",server_name="nats-0"} 0
-nats_core_account_gateway_bytes_recv{account="ECOMMERCE",account_name="ECOMMERCE",server_cluster="nats",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2"} 0
+nats_core_account_gateway_bytes_recv{account="DEFAULT",account_name="DEFAULT",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 0
+nats_core_account_gateway_bytes_recv{account="DEFAULT",account_name="DEFAULT",server_cluster="nats",server_id="NCJZR4VIBP2KK5RRPQJWJDNQZHZIJRGPY4HWZKZDMG7FD6ZI5DAQMR32",server_name="nats-0"} 0
+nats_core_account_gateway_bytes_recv{account="DEFAULT",account_name="DEFAULT",server_cluster="nats",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2"} 0
 # HELP nats_core_account_gateway_bytes_sent The number of bytes sent on this account via a gateway connection
 # TYPE nats_core_account_gateway_bytes_sent counter
 nats_core_account_gateway_bytes_sent{account="$G",account_name="$G",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 0
@@ -183,9 +183,9 @@ nats_core_account_gateway_bytes_sent{account="$G",account_name="$G",server_clust
 nats_core_account_gateway_bytes_sent{account="$SYS",account_name="$SYS",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 0
 nats_core_account_gateway_bytes_sent{account="$SYS",account_name="$SYS",server_cluster="nats",server_id="NCJZR4VIBP2KK5RRPQJWJDNQZHZIJRGPY4HWZKZDMG7FD6ZI5DAQMR32",server_name="nats-0"} 0
 nats_core_account_gateway_bytes_sent{account="$SYS",account_name="$SYS",server_cluster="nats",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2"} 0
-nats_core_account_gateway_bytes_sent{account="ECOMMERCE",account_name="ECOMMERCE",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 0
-nats_core_account_gateway_bytes_sent{account="ECOMMERCE",account_name="ECOMMERCE",server_cluster="nats",server_id="NCJZR4VIBP2KK5RRPQJWJDNQZHZIJRGPY4HWZKZDMG7FD6ZI5DAQMR32",server_name="nats-0"} 0
-nats_core_account_gateway_bytes_sent{account="ECOMMERCE",account_name="ECOMMERCE",server_cluster="nats",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2"} 0
+nats_core_account_gateway_bytes_sent{account="DEFAULT",account_name="DEFAULT",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 0
+nats_core_account_gateway_bytes_sent{account="DEFAULT",account_name="DEFAULT",server_cluster="nats",server_id="NCJZR4VIBP2KK5RRPQJWJDNQZHZIJRGPY4HWZKZDMG7FD6ZI5DAQMR32",server_name="nats-0"} 0
+nats_core_account_gateway_bytes_sent{account="DEFAULT",account_name="DEFAULT",server_cluster="nats",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2"} 0
 # HELP nats_core_account_gateway_msgs_recv The number of messages received on this account via a gateway connection
 # TYPE nats_core_account_gateway_msgs_recv counter
 nats_core_account_gateway_msgs_recv{account="$G",account_name="$G",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 0
@@ -194,9 +194,9 @@ nats_core_account_gateway_msgs_recv{account="$G",account_name="$G",server_cluste
 nats_core_account_gateway_msgs_recv{account="$SYS",account_name="$SYS",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 0
 nats_core_account_gateway_msgs_recv{account="$SYS",account_name="$SYS",server_cluster="nats",server_id="NCJZR4VIBP2KK5RRPQJWJDNQZHZIJRGPY4HWZKZDMG7FD6ZI5DAQMR32",server_name="nats-0"} 0
 nats_core_account_gateway_msgs_recv{account="$SYS",account_name="$SYS",server_cluster="nats",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2"} 0
-nats_core_account_gateway_msgs_recv{account="ECOMMERCE",account_name="ECOMMERCE",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 0
-nats_core_account_gateway_msgs_recv{account="ECOMMERCE",account_name="ECOMMERCE",server_cluster="nats",server_id="NCJZR4VIBP2KK5RRPQJWJDNQZHZIJRGPY4HWZKZDMG7FD6ZI5DAQMR32",server_name="nats-0"} 0
-nats_core_account_gateway_msgs_recv{account="ECOMMERCE",account_name="ECOMMERCE",server_cluster="nats",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2"} 0
+nats_core_account_gateway_msgs_recv{account="DEFAULT",account_name="DEFAULT",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 0
+nats_core_account_gateway_msgs_recv{account="DEFAULT",account_name="DEFAULT",server_cluster="nats",server_id="NCJZR4VIBP2KK5RRPQJWJDNQZHZIJRGPY4HWZKZDMG7FD6ZI5DAQMR32",server_name="nats-0"} 0
+nats_core_account_gateway_msgs_recv{account="DEFAULT",account_name="DEFAULT",server_cluster="nats",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2"} 0
 # HELP nats_core_account_gateway_msgs_sent The number of messages sent on this account via a gateway connection
 # TYPE nats_core_account_gateway_msgs_sent counter
 nats_core_account_gateway_msgs_sent{account="$G",account_name="$G",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 0
@@ -205,51 +205,51 @@ nats_core_account_gateway_msgs_sent{account="$G",account_name="$G",server_cluste
 nats_core_account_gateway_msgs_sent{account="$SYS",account_name="$SYS",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 0
 nats_core_account_gateway_msgs_sent{account="$SYS",account_name="$SYS",server_cluster="nats",server_id="NCJZR4VIBP2KK5RRPQJWJDNQZHZIJRGPY4HWZKZDMG7FD6ZI5DAQMR32",server_name="nats-0"} 0
 nats_core_account_gateway_msgs_sent{account="$SYS",account_name="$SYS",server_cluster="nats",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2"} 0
-nats_core_account_gateway_msgs_sent{account="ECOMMERCE",account_name="ECOMMERCE",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 0
-nats_core_account_gateway_msgs_sent{account="ECOMMERCE",account_name="ECOMMERCE",server_cluster="nats",server_id="NCJZR4VIBP2KK5RRPQJWJDNQZHZIJRGPY4HWZKZDMG7FD6ZI5DAQMR32",server_name="nats-0"} 0
-nats_core_account_gateway_msgs_sent{account="ECOMMERCE",account_name="ECOMMERCE",server_cluster="nats",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2"} 0
+nats_core_account_gateway_msgs_sent{account="DEFAULT",account_name="DEFAULT",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 0
+nats_core_account_gateway_msgs_sent{account="DEFAULT",account_name="DEFAULT",server_cluster="nats",server_id="NCJZR4VIBP2KK5RRPQJWJDNQZHZIJRGPY4HWZKZDMG7FD6ZI5DAQMR32",server_name="nats-0"} 0
+nats_core_account_gateway_msgs_sent{account="DEFAULT",account_name="DEFAULT",server_cluster="nats",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2"} 0
 # HELP nats_core_account_jetstream_consumer_count The number of consumers per stream for this account
 # TYPE nats_core_account_jetstream_consumer_count gauge
-nats_core_account_jetstream_consumer_count{account="ECOMMERCE",account_name="ECOMMERCE",raft_group="S-R3F-m6laGxRv",stream="ORDERS"} 1
+nats_core_account_jetstream_consumer_count{account="DEFAULT",account_name="DEFAULT",raft_group="S-R3F-m6laGxRv",stream="DEFAULT_STREAM"} 1
 # HELP nats_core_account_jetstream_enabled Whether JetStream is enabled or not for this account
 # TYPE nats_core_account_jetstream_enabled gauge
 nats_core_account_jetstream_enabled{account="$G",account_name="$G"} 0
 nats_core_account_jetstream_enabled{account="$SYS",account_name="$SYS"} 0
-nats_core_account_jetstream_enabled{account="ECOMMERCE",account_name="ECOMMERCE"} 1
+nats_core_account_jetstream_enabled{account="DEFAULT",account_name="DEFAULT"} 1
 # HELP nats_core_account_jetstream_memory_reserved The number of bytes reserved by JetStream memory
 # TYPE nats_core_account_jetstream_memory_reserved gauge
 nats_core_account_jetstream_memory_reserved{account="$G",account_name="$G"} 0
 nats_core_account_jetstream_memory_reserved{account="$SYS",account_name="$SYS"} 0
-nats_core_account_jetstream_memory_reserved{account="ECOMMERCE",account_name="ECOMMERCE"} 0
+nats_core_account_jetstream_memory_reserved{account="DEFAULT",account_name="DEFAULT"} 0
 # HELP nats_core_account_jetstream_memory_used The number of bytes used by JetStream memory
 # TYPE nats_core_account_jetstream_memory_used gauge
 nats_core_account_jetstream_memory_used{account="$G",account_name="$G"} 0
 nats_core_account_jetstream_memory_used{account="$SYS",account_name="$SYS"} 0
-nats_core_account_jetstream_memory_used{account="ECOMMERCE",account_name="ECOMMERCE"} 0
+nats_core_account_jetstream_memory_used{account="DEFAULT",account_name="DEFAULT"} 0
 # HELP nats_core_account_jetstream_replica_count The number of replicas per stream for this account
 # TYPE nats_core_account_jetstream_replica_count gauge
-nats_core_account_jetstream_replica_count{account="ECOMMERCE",account_name="ECOMMERCE",raft_group="S-R3F-m6laGxRv",stream="ORDERS"} 3
+nats_core_account_jetstream_replica_count{account="DEFAULT",account_name="DEFAULT",raft_group="S-R3F-m6laGxRv",stream="DEFAULT_STREAM"} 3
 # HELP nats_core_account_jetstream_storage_reserved The number of bytes reserved by JetStream storage
 # TYPE nats_core_account_jetstream_storage_reserved gauge
 nats_core_account_jetstream_storage_reserved{account="$G",account_name="$G"} 0
 nats_core_account_jetstream_storage_reserved{account="$SYS",account_name="$SYS"} 0
-nats_core_account_jetstream_storage_reserved{account="ECOMMERCE",account_name="ECOMMERCE"} 1.610612736e+09
+nats_core_account_jetstream_storage_reserved{account="DEFAULT",account_name="DEFAULT"} 1.610612736e+09
 # HELP nats_core_account_jetstream_storage_used The number of bytes used by JetStream storage
 # TYPE nats_core_account_jetstream_storage_used gauge
 nats_core_account_jetstream_storage_used{account="$G",account_name="$G"} 0
 nats_core_account_jetstream_storage_used{account="$SYS",account_name="$SYS"} 0
-nats_core_account_jetstream_storage_used{account="ECOMMERCE",account_name="ECOMMERCE"} 0
+nats_core_account_jetstream_storage_used{account="DEFAULT",account_name="DEFAULT"} 0
 # HELP nats_core_account_jetstream_stream_count The number of streams in this account
 # TYPE nats_core_account_jetstream_stream_count gauge
 nats_core_account_jetstream_stream_count{account="$G",account_name="$G"} 0
 nats_core_account_jetstream_stream_count{account="$SYS",account_name="$SYS"} 0
-nats_core_account_jetstream_stream_count{account="ECOMMERCE",account_name="ECOMMERCE"} 1
+nats_core_account_jetstream_stream_count{account="DEFAULT",account_name="DEFAULT"} 1
 # HELP nats_core_account_jetstream_tiered_storage_reserved The number of bytes reserved by JetStream storage tier
 # TYPE nats_core_account_jetstream_tiered_storage_reserved gauge
-nats_core_account_jetstream_tiered_storage_reserved{account="ECOMMERCE",account_name="ECOMMERCE",tier="R3"} 2.68435456e+08
+nats_core_account_jetstream_tiered_storage_reserved{account="DEFAULT",account_name="DEFAULT",tier="R3"} 2.68435456e+08
 # HELP nats_core_account_jetstream_tiered_storage_used The number of bytes used by JetStream storage tier
 # TYPE nats_core_account_jetstream_tiered_storage_used gauge
-nats_core_account_jetstream_tiered_storage_used{account="ECOMMERCE",account_name="ECOMMERCE",tier="R3"} 0
+nats_core_account_jetstream_tiered_storage_used{account="DEFAULT",account_name="DEFAULT",tier="R3"} 0
 # HELP nats_core_account_leaf_bytes_recv The number of bytes received on this account via a leafnode connection
 # TYPE nats_core_account_leaf_bytes_recv counter
 nats_core_account_leaf_bytes_recv{account="$G",account_name="$G",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 0
@@ -258,9 +258,9 @@ nats_core_account_leaf_bytes_recv{account="$G",account_name="$G",server_cluster=
 nats_core_account_leaf_bytes_recv{account="$SYS",account_name="$SYS",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 0
 nats_core_account_leaf_bytes_recv{account="$SYS",account_name="$SYS",server_cluster="nats",server_id="NCJZR4VIBP2KK5RRPQJWJDNQZHZIJRGPY4HWZKZDMG7FD6ZI5DAQMR32",server_name="nats-0"} 0
 nats_core_account_leaf_bytes_recv{account="$SYS",account_name="$SYS",server_cluster="nats",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2"} 0
-nats_core_account_leaf_bytes_recv{account="ECOMMERCE",account_name="ECOMMERCE",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 0
-nats_core_account_leaf_bytes_recv{account="ECOMMERCE",account_name="ECOMMERCE",server_cluster="nats",server_id="NCJZR4VIBP2KK5RRPQJWJDNQZHZIJRGPY4HWZKZDMG7FD6ZI5DAQMR32",server_name="nats-0"} 0
-nats_core_account_leaf_bytes_recv{account="ECOMMERCE",account_name="ECOMMERCE",server_cluster="nats",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2"} 0
+nats_core_account_leaf_bytes_recv{account="DEFAULT",account_name="DEFAULT",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 0
+nats_core_account_leaf_bytes_recv{account="DEFAULT",account_name="DEFAULT",server_cluster="nats",server_id="NCJZR4VIBP2KK5RRPQJWJDNQZHZIJRGPY4HWZKZDMG7FD6ZI5DAQMR32",server_name="nats-0"} 0
+nats_core_account_leaf_bytes_recv{account="DEFAULT",account_name="DEFAULT",server_cluster="nats",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2"} 0
 # HELP nats_core_account_leaf_bytes_sent The number of bytes sent on this account via a leafnode connection
 # TYPE nats_core_account_leaf_bytes_sent counter
 nats_core_account_leaf_bytes_sent{account="$G",account_name="$G",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 0
@@ -269,9 +269,9 @@ nats_core_account_leaf_bytes_sent{account="$G",account_name="$G",server_cluster=
 nats_core_account_leaf_bytes_sent{account="$SYS",account_name="$SYS",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 0
 nats_core_account_leaf_bytes_sent{account="$SYS",account_name="$SYS",server_cluster="nats",server_id="NCJZR4VIBP2KK5RRPQJWJDNQZHZIJRGPY4HWZKZDMG7FD6ZI5DAQMR32",server_name="nats-0"} 0
 nats_core_account_leaf_bytes_sent{account="$SYS",account_name="$SYS",server_cluster="nats",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2"} 0
-nats_core_account_leaf_bytes_sent{account="ECOMMERCE",account_name="ECOMMERCE",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 0
-nats_core_account_leaf_bytes_sent{account="ECOMMERCE",account_name="ECOMMERCE",server_cluster="nats",server_id="NCJZR4VIBP2KK5RRPQJWJDNQZHZIJRGPY4HWZKZDMG7FD6ZI5DAQMR32",server_name="nats-0"} 0
-nats_core_account_leaf_bytes_sent{account="ECOMMERCE",account_name="ECOMMERCE",server_cluster="nats",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2"} 0
+nats_core_account_leaf_bytes_sent{account="DEFAULT",account_name="DEFAULT",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 0
+nats_core_account_leaf_bytes_sent{account="DEFAULT",account_name="DEFAULT",server_cluster="nats",server_id="NCJZR4VIBP2KK5RRPQJWJDNQZHZIJRGPY4HWZKZDMG7FD6ZI5DAQMR32",server_name="nats-0"} 0
+nats_core_account_leaf_bytes_sent{account="DEFAULT",account_name="DEFAULT",server_cluster="nats",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2"} 0
 # HELP nats_core_account_leaf_count The number of leafnode connections to this account
 # TYPE nats_core_account_leaf_count gauge
 nats_core_account_leaf_count{account="$G",account_name="$G",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 0
@@ -280,9 +280,9 @@ nats_core_account_leaf_count{account="$G",account_name="$G",server_cluster="nats
 nats_core_account_leaf_count{account="$SYS",account_name="$SYS",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 0
 nats_core_account_leaf_count{account="$SYS",account_name="$SYS",server_cluster="nats",server_id="NCJZR4VIBP2KK5RRPQJWJDNQZHZIJRGPY4HWZKZDMG7FD6ZI5DAQMR32",server_name="nats-0"} 0
 nats_core_account_leaf_count{account="$SYS",account_name="$SYS",server_cluster="nats",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2"} 0
-nats_core_account_leaf_count{account="ECOMMERCE",account_name="ECOMMERCE",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 0
-nats_core_account_leaf_count{account="ECOMMERCE",account_name="ECOMMERCE",server_cluster="nats",server_id="NCJZR4VIBP2KK5RRPQJWJDNQZHZIJRGPY4HWZKZDMG7FD6ZI5DAQMR32",server_name="nats-0"} 0
-nats_core_account_leaf_count{account="ECOMMERCE",account_name="ECOMMERCE",server_cluster="nats",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2"} 0
+nats_core_account_leaf_count{account="DEFAULT",account_name="DEFAULT",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 0
+nats_core_account_leaf_count{account="DEFAULT",account_name="DEFAULT",server_cluster="nats",server_id="NCJZR4VIBP2KK5RRPQJWJDNQZHZIJRGPY4HWZKZDMG7FD6ZI5DAQMR32",server_name="nats-0"} 0
+nats_core_account_leaf_count{account="DEFAULT",account_name="DEFAULT",server_cluster="nats",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2"} 0
 # HELP nats_core_account_leaf_msgs_recv The number of messages received on this account via a leafnode connection
 # TYPE nats_core_account_leaf_msgs_recv counter
 nats_core_account_leaf_msgs_recv{account="$G",account_name="$G",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 0
@@ -291,9 +291,9 @@ nats_core_account_leaf_msgs_recv{account="$G",account_name="$G",server_cluster="
 nats_core_account_leaf_msgs_recv{account="$SYS",account_name="$SYS",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 0
 nats_core_account_leaf_msgs_recv{account="$SYS",account_name="$SYS",server_cluster="nats",server_id="NCJZR4VIBP2KK5RRPQJWJDNQZHZIJRGPY4HWZKZDMG7FD6ZI5DAQMR32",server_name="nats-0"} 0
 nats_core_account_leaf_msgs_recv{account="$SYS",account_name="$SYS",server_cluster="nats",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2"} 0
-nats_core_account_leaf_msgs_recv{account="ECOMMERCE",account_name="ECOMMERCE",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 0
-nats_core_account_leaf_msgs_recv{account="ECOMMERCE",account_name="ECOMMERCE",server_cluster="nats",server_id="NCJZR4VIBP2KK5RRPQJWJDNQZHZIJRGPY4HWZKZDMG7FD6ZI5DAQMR32",server_name="nats-0"} 0
-nats_core_account_leaf_msgs_recv{account="ECOMMERCE",account_name="ECOMMERCE",server_cluster="nats",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2"} 0
+nats_core_account_leaf_msgs_recv{account="DEFAULT",account_name="DEFAULT",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 0
+nats_core_account_leaf_msgs_recv{account="DEFAULT",account_name="DEFAULT",server_cluster="nats",server_id="NCJZR4VIBP2KK5RRPQJWJDNQZHZIJRGPY4HWZKZDMG7FD6ZI5DAQMR32",server_name="nats-0"} 0
+nats_core_account_leaf_msgs_recv{account="DEFAULT",account_name="DEFAULT",server_cluster="nats",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2"} 0
 # HELP nats_core_account_leaf_msgs_sent The number of messages sent on this account via a leafnode connection
 # TYPE nats_core_account_leaf_msgs_sent counter
 nats_core_account_leaf_msgs_sent{account="$G",account_name="$G",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 0
@@ -302,9 +302,9 @@ nats_core_account_leaf_msgs_sent{account="$G",account_name="$G",server_cluster="
 nats_core_account_leaf_msgs_sent{account="$SYS",account_name="$SYS",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 0
 nats_core_account_leaf_msgs_sent{account="$SYS",account_name="$SYS",server_cluster="nats",server_id="NCJZR4VIBP2KK5RRPQJWJDNQZHZIJRGPY4HWZKZDMG7FD6ZI5DAQMR32",server_name="nats-0"} 0
 nats_core_account_leaf_msgs_sent{account="$SYS",account_name="$SYS",server_cluster="nats",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2"} 0
-nats_core_account_leaf_msgs_sent{account="ECOMMERCE",account_name="ECOMMERCE",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 0
-nats_core_account_leaf_msgs_sent{account="ECOMMERCE",account_name="ECOMMERCE",server_cluster="nats",server_id="NCJZR4VIBP2KK5RRPQJWJDNQZHZIJRGPY4HWZKZDMG7FD6ZI5DAQMR32",server_name="nats-0"} 0
-nats_core_account_leaf_msgs_sent{account="ECOMMERCE",account_name="ECOMMERCE",server_cluster="nats",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2"} 0
+nats_core_account_leaf_msgs_sent{account="DEFAULT",account_name="DEFAULT",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 0
+nats_core_account_leaf_msgs_sent{account="DEFAULT",account_name="DEFAULT",server_cluster="nats",server_id="NCJZR4VIBP2KK5RRPQJWJDNQZHZIJRGPY4HWZKZDMG7FD6ZI5DAQMR32",server_name="nats-0"} 0
+nats_core_account_leaf_msgs_sent{account="DEFAULT",account_name="DEFAULT",server_cluster="nats",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2"} 0
 # HELP nats_core_account_msgs_recv The number of messages received on this account across all connections
 # TYPE nats_core_account_msgs_recv counter
 nats_core_account_msgs_recv{account="$G",account_name="$G",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 0
@@ -313,9 +313,9 @@ nats_core_account_msgs_recv{account="$G",account_name="$G",server_cluster="nats"
 nats_core_account_msgs_recv{account="$SYS",account_name="$SYS",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 1230
 nats_core_account_msgs_recv{account="$SYS",account_name="$SYS",server_cluster="nats",server_id="NCJZR4VIBP2KK5RRPQJWJDNQZHZIJRGPY4HWZKZDMG7FD6ZI5DAQMR32",server_name="nats-0"} 1371
 nats_core_account_msgs_recv{account="$SYS",account_name="$SYS",server_cluster="nats",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2"} 1339
-nats_core_account_msgs_recv{account="ECOMMERCE",account_name="ECOMMERCE",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 17
-nats_core_account_msgs_recv{account="ECOMMERCE",account_name="ECOMMERCE",server_cluster="nats",server_id="NCJZR4VIBP2KK5RRPQJWJDNQZHZIJRGPY4HWZKZDMG7FD6ZI5DAQMR32",server_name="nats-0"} 25
-nats_core_account_msgs_recv{account="ECOMMERCE",account_name="ECOMMERCE",server_cluster="nats",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2"} 22
+nats_core_account_msgs_recv{account="DEFAULT",account_name="DEFAULT",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 17
+nats_core_account_msgs_recv{account="DEFAULT",account_name="DEFAULT",server_cluster="nats",server_id="NCJZR4VIBP2KK5RRPQJWJDNQZHZIJRGPY4HWZKZDMG7FD6ZI5DAQMR32",server_name="nats-0"} 25
+nats_core_account_msgs_recv{account="DEFAULT",account_name="DEFAULT",server_cluster="nats",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2"} 22
 # HELP nats_core_account_msgs_sent The number of messages sent on this account across all connections
 # TYPE nats_core_account_msgs_sent counter
 nats_core_account_msgs_sent{account="$G",account_name="$G",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 0
@@ -324,9 +324,9 @@ nats_core_account_msgs_sent{account="$G",account_name="$G",server_cluster="nats"
 nats_core_account_msgs_sent{account="$SYS",account_name="$SYS",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 1187
 nats_core_account_msgs_sent{account="$SYS",account_name="$SYS",server_cluster="nats",server_id="NCJZR4VIBP2KK5RRPQJWJDNQZHZIJRGPY4HWZKZDMG7FD6ZI5DAQMR32",server_name="nats-0"} 1411
 nats_core_account_msgs_sent{account="$SYS",account_name="$SYS",server_cluster="nats",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2"} 1347
-nats_core_account_msgs_sent{account="ECOMMERCE",account_name="ECOMMERCE",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 16
-nats_core_account_msgs_sent{account="ECOMMERCE",account_name="ECOMMERCE",server_cluster="nats",server_id="NCJZR4VIBP2KK5RRPQJWJDNQZHZIJRGPY4HWZKZDMG7FD6ZI5DAQMR32",server_name="nats-0"} 25
-nats_core_account_msgs_sent{account="ECOMMERCE",account_name="ECOMMERCE",server_cluster="nats",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2"} 22
+nats_core_account_msgs_sent{account="DEFAULT",account_name="DEFAULT",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 16
+nats_core_account_msgs_sent{account="DEFAULT",account_name="DEFAULT",server_cluster="nats",server_id="NCJZR4VIBP2KK5RRPQJWJDNQZHZIJRGPY4HWZKZDMG7FD6ZI5DAQMR32",server_name="nats-0"} 25
+nats_core_account_msgs_sent{account="DEFAULT",account_name="DEFAULT",server_cluster="nats",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2"} 22
 # HELP nats_core_account_route_bytes_recv The number of bytes received on this account via a route connection
 # TYPE nats_core_account_route_bytes_recv counter
 nats_core_account_route_bytes_recv{account="$G",account_name="$G",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 0
@@ -335,9 +335,9 @@ nats_core_account_route_bytes_recv{account="$G",account_name="$G",server_cluster
 nats_core_account_route_bytes_recv{account="$SYS",account_name="$SYS",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 295485
 nats_core_account_route_bytes_recv{account="$SYS",account_name="$SYS",server_cluster="nats",server_id="NCJZR4VIBP2KK5RRPQJWJDNQZHZIJRGPY4HWZKZDMG7FD6ZI5DAQMR32",server_name="nats-0"} 300337
 nats_core_account_route_bytes_recv{account="$SYS",account_name="$SYS",server_cluster="nats",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2"} 287505
-nats_core_account_route_bytes_recv{account="ECOMMERCE",account_name="ECOMMERCE",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 36
-nats_core_account_route_bytes_recv{account="ECOMMERCE",account_name="ECOMMERCE",server_cluster="nats",server_id="NCJZR4VIBP2KK5RRPQJWJDNQZHZIJRGPY4HWZKZDMG7FD6ZI5DAQMR32",server_name="nats-0"} 33
-nats_core_account_route_bytes_recv{account="ECOMMERCE",account_name="ECOMMERCE",server_cluster="nats",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2"} 0
+nats_core_account_route_bytes_recv{account="DEFAULT",account_name="DEFAULT",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 36
+nats_core_account_route_bytes_recv{account="DEFAULT",account_name="DEFAULT",server_cluster="nats",server_id="NCJZR4VIBP2KK5RRPQJWJDNQZHZIJRGPY4HWZKZDMG7FD6ZI5DAQMR32",server_name="nats-0"} 33
+nats_core_account_route_bytes_recv{account="DEFAULT",account_name="DEFAULT",server_cluster="nats",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2"} 0
 # HELP nats_core_account_route_bytes_sent The number of bytes sent on this account via a route connection
 # TYPE nats_core_account_route_bytes_sent counter
 nats_core_account_route_bytes_sent{account="$G",account_name="$G",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 0
@@ -346,9 +346,9 @@ nats_core_account_route_bytes_sent{account="$G",account_name="$G",server_cluster
 nats_core_account_route_bytes_sent{account="$SYS",account_name="$SYS",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 274906
 nats_core_account_route_bytes_sent{account="$SYS",account_name="$SYS",server_cluster="nats",server_id="NCJZR4VIBP2KK5RRPQJWJDNQZHZIJRGPY4HWZKZDMG7FD6ZI5DAQMR32",server_name="nats-0"} 312123
 nats_core_account_route_bytes_sent{account="$SYS",account_name="$SYS",server_cluster="nats",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2"} 296298
-nats_core_account_route_bytes_sent{account="ECOMMERCE",account_name="ECOMMERCE",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 33
-nats_core_account_route_bytes_sent{account="ECOMMERCE",account_name="ECOMMERCE",server_cluster="nats",server_id="NCJZR4VIBP2KK5RRPQJWJDNQZHZIJRGPY4HWZKZDMG7FD6ZI5DAQMR32",server_name="nats-0"} 36
-nats_core_account_route_bytes_sent{account="ECOMMERCE",account_name="ECOMMERCE",server_cluster="nats",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2"} 150
+nats_core_account_route_bytes_sent{account="DEFAULT",account_name="DEFAULT",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 33
+nats_core_account_route_bytes_sent{account="DEFAULT",account_name="DEFAULT",server_cluster="nats",server_id="NCJZR4VIBP2KK5RRPQJWJDNQZHZIJRGPY4HWZKZDMG7FD6ZI5DAQMR32",server_name="nats-0"} 36
+nats_core_account_route_bytes_sent{account="DEFAULT",account_name="DEFAULT",server_cluster="nats",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2"} 150
 # HELP nats_core_account_route_msgs_recv The number of messages received on this account via a route connection
 # TYPE nats_core_account_route_msgs_recv counter
 nats_core_account_route_msgs_recv{account="$G",account_name="$G",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 0
@@ -357,9 +357,9 @@ nats_core_account_route_msgs_recv{account="$G",account_name="$G",server_cluster=
 nats_core_account_route_msgs_recv{account="$SYS",account_name="$SYS",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 1230
 nats_core_account_route_msgs_recv{account="$SYS",account_name="$SYS",server_cluster="nats",server_id="NCJZR4VIBP2KK5RRPQJWJDNQZHZIJRGPY4HWZKZDMG7FD6ZI5DAQMR32",server_name="nats-0"} 1367
 nats_core_account_route_msgs_recv{account="$SYS",account_name="$SYS",server_cluster="nats",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2"} 1339
-nats_core_account_route_msgs_recv{account="ECOMMERCE",account_name="ECOMMERCE",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 2
-nats_core_account_route_msgs_recv{account="ECOMMERCE",account_name="ECOMMERCE",server_cluster="nats",server_id="NCJZR4VIBP2KK5RRPQJWJDNQZHZIJRGPY4HWZKZDMG7FD6ZI5DAQMR32",server_name="nats-0"} 1
-nats_core_account_route_msgs_recv{account="ECOMMERCE",account_name="ECOMMERCE",server_cluster="nats",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2"} 0
+nats_core_account_route_msgs_recv{account="DEFAULT",account_name="DEFAULT",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 2
+nats_core_account_route_msgs_recv{account="DEFAULT",account_name="DEFAULT",server_cluster="nats",server_id="NCJZR4VIBP2KK5RRPQJWJDNQZHZIJRGPY4HWZKZDMG7FD6ZI5DAQMR32",server_name="nats-0"} 1
+nats_core_account_route_msgs_recv{account="DEFAULT",account_name="DEFAULT",server_cluster="nats",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2"} 0
 # HELP nats_core_account_route_msgs_sent The number of messages sent on this account via a route connection
 # TYPE nats_core_account_route_msgs_sent counter
 nats_core_account_route_msgs_sent{account="$G",account_name="$G",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 0
@@ -368,9 +368,9 @@ nats_core_account_route_msgs_sent{account="$G",account_name="$G",server_cluster=
 nats_core_account_route_msgs_sent{account="$SYS",account_name="$SYS",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 1187
 nats_core_account_route_msgs_sent{account="$SYS",account_name="$SYS",server_cluster="nats",server_id="NCJZR4VIBP2KK5RRPQJWJDNQZHZIJRGPY4HWZKZDMG7FD6ZI5DAQMR32",server_name="nats-0"} 1402
 nats_core_account_route_msgs_sent{account="$SYS",account_name="$SYS",server_cluster="nats",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2"} 1347
-nats_core_account_route_msgs_sent{account="ECOMMERCE",account_name="ECOMMERCE",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 1
-nats_core_account_route_msgs_sent{account="ECOMMERCE",account_name="ECOMMERCE",server_cluster="nats",server_id="NCJZR4VIBP2KK5RRPQJWJDNQZHZIJRGPY4HWZKZDMG7FD6ZI5DAQMR32",server_name="nats-0"} 2
-nats_core_account_route_msgs_sent{account="ECOMMERCE",account_name="ECOMMERCE",server_cluster="nats",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2"} 2
+nats_core_account_route_msgs_sent{account="DEFAULT",account_name="DEFAULT",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 1
+nats_core_account_route_msgs_sent{account="DEFAULT",account_name="DEFAULT",server_cluster="nats",server_id="NCJZR4VIBP2KK5RRPQJWJDNQZHZIJRGPY4HWZKZDMG7FD6ZI5DAQMR32",server_name="nats-0"} 2
+nats_core_account_route_msgs_sent{account="DEFAULT",account_name="DEFAULT",server_cluster="nats",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2"} 2
 # HELP nats_core_account_slow_consumer_count The number of slow consumers detected in this account
 # TYPE nats_core_account_slow_consumer_count gauge
 nats_core_account_slow_consumer_count{account="$G",account_name="$G",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 0
@@ -379,9 +379,9 @@ nats_core_account_slow_consumer_count{account="$G",account_name="$G",server_clus
 nats_core_account_slow_consumer_count{account="$SYS",account_name="$SYS",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 0
 nats_core_account_slow_consumer_count{account="$SYS",account_name="$SYS",server_cluster="nats",server_id="NCJZR4VIBP2KK5RRPQJWJDNQZHZIJRGPY4HWZKZDMG7FD6ZI5DAQMR32",server_name="nats-0"} 0
 nats_core_account_slow_consumer_count{account="$SYS",account_name="$SYS",server_cluster="nats",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2"} 0
-nats_core_account_slow_consumer_count{account="ECOMMERCE",account_name="ECOMMERCE",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 0
-nats_core_account_slow_consumer_count{account="ECOMMERCE",account_name="ECOMMERCE",server_cluster="nats",server_id="NCJZR4VIBP2KK5RRPQJWJDNQZHZIJRGPY4HWZKZDMG7FD6ZI5DAQMR32",server_name="nats-0"} 0
-nats_core_account_slow_consumer_count{account="ECOMMERCE",account_name="ECOMMERCE",server_cluster="nats",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2"} 0
+nats_core_account_slow_consumer_count{account="DEFAULT",account_name="DEFAULT",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 0
+nats_core_account_slow_consumer_count{account="DEFAULT",account_name="DEFAULT",server_cluster="nats",server_id="NCJZR4VIBP2KK5RRPQJWJDNQZHZIJRGPY4HWZKZDMG7FD6ZI5DAQMR32",server_name="nats-0"} 0
+nats_core_account_slow_consumer_count{account="DEFAULT",account_name="DEFAULT",server_cluster="nats",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2"} 0
 # HELP nats_core_account_sub_count The number of subscriptions on this account
 # TYPE nats_core_account_sub_count gauge
 nats_core_account_sub_count{account="$G",account_name="$G",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 5
@@ -390,9 +390,9 @@ nats_core_account_sub_count{account="$G",account_name="$G",server_cluster="nats"
 nats_core_account_sub_count{account="$SYS",account_name="$SYS",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 235
 nats_core_account_sub_count{account="$SYS",account_name="$SYS",server_cluster="nats",server_id="NCJZR4VIBP2KK5RRPQJWJDNQZHZIJRGPY4HWZKZDMG7FD6ZI5DAQMR32",server_name="nats-0"} 235
 nats_core_account_sub_count{account="$SYS",account_name="$SYS",server_cluster="nats",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2"} 235
-nats_core_account_sub_count{account="ECOMMERCE",account_name="ECOMMERCE",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 11
-nats_core_account_sub_count{account="ECOMMERCE",account_name="ECOMMERCE",server_cluster="nats",server_id="NCJZR4VIBP2KK5RRPQJWJDNQZHZIJRGPY4HWZKZDMG7FD6ZI5DAQMR32",server_name="nats-0"} 11
-nats_core_account_sub_count{account="ECOMMERCE",account_name="ECOMMERCE",server_cluster="nats",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2"} 11
+nats_core_account_sub_count{account="DEFAULT",account_name="DEFAULT",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 11
+nats_core_account_sub_count{account="DEFAULT",account_name="DEFAULT",server_cluster="nats",server_id="NCJZR4VIBP2KK5RRPQJWJDNQZHZIJRGPY4HWZKZDMG7FD6ZI5DAQMR32",server_name="nats-0"} 11
+nats_core_account_sub_count{account="DEFAULT",account_name="DEFAULT",server_cluster="nats",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2"} 11
 # HELP nats_core_account_total_conn_count The combined current number of client and leafnode connections to this account
 # TYPE nats_core_account_total_conn_count gauge
 nats_core_account_total_conn_count{account="$G",account_name="$G",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 0
@@ -401,9 +401,9 @@ nats_core_account_total_conn_count{account="$G",account_name="$G",server_cluster
 nats_core_account_total_conn_count{account="$SYS",account_name="$SYS",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 0
 nats_core_account_total_conn_count{account="$SYS",account_name="$SYS",server_cluster="nats",server_id="NCJZR4VIBP2KK5RRPQJWJDNQZHZIJRGPY4HWZKZDMG7FD6ZI5DAQMR32",server_name="nats-0"} 1
 nats_core_account_total_conn_count{account="$SYS",account_name="$SYS",server_cluster="nats",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2"} 0
-nats_core_account_total_conn_count{account="ECOMMERCE",account_name="ECOMMERCE",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 1
-nats_core_account_total_conn_count{account="ECOMMERCE",account_name="ECOMMERCE",server_cluster="nats",server_id="NCJZR4VIBP2KK5RRPQJWJDNQZHZIJRGPY4HWZKZDMG7FD6ZI5DAQMR32",server_name="nats-0"} 0
-nats_core_account_total_conn_count{account="ECOMMERCE",account_name="ECOMMERCE",server_cluster="nats",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2"} 0
+nats_core_account_total_conn_count{account="DEFAULT",account_name="DEFAULT",server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 1
+nats_core_account_total_conn_count{account="DEFAULT",account_name="DEFAULT",server_cluster="nats",server_id="NCJZR4VIBP2KK5RRPQJWJDNQZHZIJRGPY4HWZKZDMG7FD6ZI5DAQMR32",server_name="nats-0"} 0
+nats_core_account_total_conn_count{account="DEFAULT",account_name="DEFAULT",server_cluster="nats",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2"} 0
 # HELP nats_core_active_account_count Number of active accounts gauge
 # TYPE nats_core_active_account_count gauge
 nats_core_active_account_count{server_cluster="nats",server_id="NBONRQFKIWC3SQB247PUSQ2JKU6QRQOHVLJJHVMVLKPAT5U6OYMS246T",server_name="nats-1"} 2
@@ -839,22 +839,22 @@ nats_jetstream_advisory_count 0
 nats_latency_observations_count 0
 # HELP nats_stream_consumer_count Total number of consumers from a stream
 # TYPE nats_stream_consumer_count gauge
-nats_stream_consumer_count{account="ECOMMERCE",account_name="ECOMMERCE",cluster_name="nats",raft_group="S-R3F-m6laGxRv",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2",stream="ORDERS",stream_leader="nats-2"} 1
+nats_stream_consumer_count{account="DEFAULT",account_name="DEFAULT",cluster_name="nats",raft_group="S-R3F-m6laGxRv",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2",stream="DEFAULT_STREAM",stream_leader="nats-2"} 1
 # HELP nats_stream_first_seq First sequence from a stream
 # TYPE nats_stream_first_seq gauge
-nats_stream_first_seq{account="ECOMMERCE",account_name="ECOMMERCE",cluster_name="nats",raft_group="S-R3F-m6laGxRv",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2",stream="ORDERS",stream_leader="nats-2"} 0
+nats_stream_first_seq{account="DEFAULT",account_name="DEFAULT",cluster_name="nats",raft_group="S-R3F-m6laGxRv",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2",stream="DEFAULT_STREAM",stream_leader="nats-2"} 0
 # HELP nats_stream_last_seq Last sequence from a stream
 # TYPE nats_stream_last_seq gauge
-nats_stream_last_seq{account="ECOMMERCE",account_name="ECOMMERCE",cluster_name="nats",raft_group="S-R3F-m6laGxRv",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2",stream="ORDERS",stream_leader="nats-2"} 0
+nats_stream_last_seq{account="DEFAULT",account_name="DEFAULT",cluster_name="nats",raft_group="S-R3F-m6laGxRv",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2",stream="DEFAULT_STREAM",stream_leader="nats-2"} 0
 # HELP nats_stream_subject_count Total number of subjects in a stream
 # TYPE nats_stream_subject_count gauge
-nats_stream_subject_count{account="ECOMMERCE",account_name="ECOMMERCE",cluster_name="nats",raft_group="S-R3F-m6laGxRv",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2",stream="ORDERS",stream_leader="nats-2"} 0
+nats_stream_subject_count{account="DEFAULT",account_name="DEFAULT",cluster_name="nats",raft_group="S-R3F-m6laGxRv",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2",stream="DEFAULT_STREAM",stream_leader="nats-2"} 0
 # HELP nats_stream_total_bytes Total stored bytes from a stream
 # TYPE nats_stream_total_bytes gauge
-nats_stream_total_bytes{account="ECOMMERCE",account_name="ECOMMERCE",cluster_name="nats",raft_group="S-R3F-m6laGxRv",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2",stream="ORDERS",stream_leader="nats-2"} 0
+nats_stream_total_bytes{account="DEFAULT",account_name="DEFAULT",cluster_name="nats",raft_group="S-R3F-m6laGxRv",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2",stream="DEFAULT_STREAM",stream_leader="nats-2"} 0
 # HELP nats_stream_total_messages Total number of messages from a stream
 # TYPE nats_stream_total_messages gauge
-nats_stream_total_messages{account="ECOMMERCE",account_name="ECOMMERCE",cluster_name="nats",raft_group="S-R3F-m6laGxRv",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2",stream="ORDERS",stream_leader="nats-2"} 0
+nats_stream_total_messages{account="DEFAULT",account_name="DEFAULT",cluster_name="nats",raft_group="S-R3F-m6laGxRv",server_id="NCO2J3GFAQV66UPJFGOMWMQWRSRZSSPFELYQ6UNZMH6QK2GBZ4WUSZ35",server_name="nats-2",stream="DEFAULT_STREAM",stream_leader="nats-2"} 0
 # HELP nats_survey_duration_seconds Time it took to gather the surveyed data histogram
 # TYPE nats_survey_duration_seconds summary
 nats_survey_duration_seconds_sum 0.015821846

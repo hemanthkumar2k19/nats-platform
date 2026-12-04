@@ -1,13 +1,15 @@
-# NACK Account CRD
+# Default NACK Account CRD (Reference & Initial Smoke-Test Resource)
 # Reference schema from: kubectl explain account.spec --recursive (jetstream.nats.io/v1beta2)
-# Active settings for this demo are uncommented; optional settings remain
-# commented for reference.
+# Authenticates as the Platform User (default-platform-user) so NACK has
+# permission to create and reconcile Stream and Consumer CRDs in DEFAULT.
+# Duplicate and rename spec.name / metadata.name / spec.user.secret when
+# onboarding a new tenant account.
 apiVersion: jetstream.nats.io/v1beta2
 kind: Account
 metadata:
-  name: ecommerce-account
+  name: default-account
 spec:
-  name: ECOMMERCE
+  name: DEFAULT
   servers:
     - nats://nats-svc:4222
 
@@ -17,13 +19,13 @@ spec:
     user: user
     password: password
     secret:
-      name: orders-client-auth
+      name: default-platform-auth
 
   # User .creds Secret authentication (alternative for Operator/JWT mode)
   # creds:
   #   secret:
-  #     name: orders-client-creds
-  #   file: orders-client.creds
+  #     name: default-platform-creds
+  #   file: default-platform.creds
 
   # NKey seed authentication (alternative)
   # nkey:
