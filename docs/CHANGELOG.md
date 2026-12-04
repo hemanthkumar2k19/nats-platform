@@ -3,6 +3,7 @@
 ## 2026-12-04
 
 ### Added
+- Created end-to-end SRE lifecycle SOPs in `docs/operations/stream.md` (`Create`, `Update`, `Delete` via NACK `Stream` CRDs, mutability rules, and quota checks) and `docs/operations/consumer.md` (`Create`, `Update`, `Delete` via durable NACK `Consumer` CRDs, app SBAC ACL sync, and mutability rules), and linked them in `docs/operations/overview.md`.
 - Created end-to-end SRE lifecycle SOPs in `docs/operations/account.md` (`Create`, `Update`, `Delete` across Secrets, `nats-values.yaml`, NACK `Account` CRD, and `nats` CLI) and `docs/operations/user.md` (`Create`, `Update` via live `SIGHUP` ACLs vs Secret password rotation restart, and `Delete`) and linked them in `docs/operations/overview.md`.
 - Created standardized default reference & smoke-test manifests under `deploy/k8s/nack/defaults/` (`01-account.yaml` `DEFAULT` / `default-account`, `02-user-secret.yaml.example`, `03-stream.yaml` `DEFAULT_STREAM`, `04-consumer.yaml` `default-consumer`) and removed legacy `ECOMMERCE` / `ORDERS` manifests.
 - Created `docs/observability.md` as a Confluence-ready Enterprise Observability onboarding guide with a simplified `TBD` SRE firewall placeholder, expanded Dev troubleshooting metrics (`34` metrics verified against `docs/notes.md`), and nominal operational-health alert thresholds.

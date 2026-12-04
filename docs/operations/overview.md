@@ -41,3 +41,5 @@ All operations run from a dedicated **operator / automation host** with:
 | [Server Management](server.md) | `Restart`, `Drain`, `Replace` |
 | [Account Management](account.md) | `Create`, `Update`, `Delete` |
 | [User Management](user.md) | `Create`, `Update (Permissions & Password Rotation)`, `Delete` |
+| [Stream Management](stream.md) | `Create`, `Update`, `Delete` (NACK `Stream` CRDs + runtime maintenance) |
+| [Consumer Management](consumer.md) | `Create`, `Update`, `Delete` (durable NACK `Consumer` CRDs + ACL sync) |
