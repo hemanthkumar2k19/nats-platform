@@ -39,3 +39,5 @@ All operations run from a dedicated **operator / automation host** with:
 | --- | --- |
 | [Cluster Management](cluster.md) | `Create`, `Upgrade (Version Only)`, `Update`, `Add Node`, `Remove Node`, `Delete`, `Cluster Validation & CLI Context Setup` |
 | [Server Management](server.md) | `Restart`, `Drain`, `Replace` |
+| [Account Management](account.md) | `Create`, `Update`, `Delete` |
+| [User Management](user.md) | `Create`, `Update (Permissions & Password Rotation)`, `Delete` |
