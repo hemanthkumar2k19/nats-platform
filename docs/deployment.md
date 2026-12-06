@@ -1,9 +1,10 @@
 # NATS + NACK Deployment Architecture
 
 1. Helm Charts (`nats/nats`, `nats/surveyor`, `nats/nack`): https://github.com/nats-io/k8s and https://github.com/nats-io/nack
-2. Standard Kubernetes deployment runbook (SRE & Platform Teams): [README.md](../README.md)
-3. Local KIND cluster setup guide: [deploy/local/local_setup.md](../deploy/local/local_setup.md)
-4. Cloud StorageClass recommendations and sizing/limit guidelines: [docs/notes.md](notes.md) and [docs/guidelines.md](guidelines.md)
+2. Repository structure & baseline YAML overview: [README.md](../README.md)
+3. SRE operations runbooks & platform design standards: [Operations Overview](operations/overview.md) and [Platform Guides Overview](platform-guides/overview.md)
+4. Local KIND testing & full YAML validation: [deploy/local/local_setup.md](../deploy/local/local_setup.md)
+5. Cloud StorageClass recommendations and sizing/limit standards: [docs/notes.md](notes.md), [docs/resources.md](resources.md), and [Platform Guides Overview](platform-guides/overview.md)
 
 ---
 
@@ -24,7 +25,7 @@ flowchart TD
     end
 
     subgraph NACK_Layer["GitOps Controller (nats/nack)"]
-        NackDep["Deployment: nack (jetstream-controller:0.25.0, -crd-connect, --control-loop, --namespace=nats)"]
+        NackDep["Deployment: nack (jetstream-controller:0.25.0, --control-loop, --namespace=nats)"]
     end
 
     subgraph Observability_Layer["Observability (nats/surveyor, optional)"]
@@ -33,7 +34,7 @@ flowchart TD
     end
 
     subgraph K8s_Services["Kubernetes Services"]
-        ClientSvc["Service: nats-svc (ClusterIP :4222/:8222 default; NodePort :30222/:30822 on KIND)"]
+        ClientSvc["Service: nats-svc (ClusterIP :4222 default; NodePort :30222/:30822 on KIND)"]
         HeadlessSvc["Service: nats-headless (ClusterIP: None, :6222)"]
     end
 
@@ -97,13 +98,13 @@ flowchart TD
 | Kubernetes Object | Resource Name | Purpose | Notes |
 | --- | --- | --- | --- |
 | StatefulSet | nats | Runs 3 NATS broker pods with config reloader sidecars | Replicas 3, max 1 pod per node via podAntiAffinity, LDM preStop 10s + 30s, termination grace 60s, CPU 1000m/3000m, RAM 4Gi/12Gi, GOMEMLIMIT 9600MiB (scaled down on KIND). |
-| Service | nats-svc | Client and monitoring entrypoint | ClusterIP by default for Managed K8s (`service.name: "nats-svc"`); optional L4 TCP:4222 LoadBalancer via deploy/k8s/nats/nats-lb-values.yaml; NodePort 4222 to 30222 and 8222 to 30822 via deploy/local/nats-local-values.yaml for KIND. |
+| Service | nats-svc | Client service entrypoint (plus KIND monitor NodePort) | ClusterIP :4222 by default for Managed K8s (`service.name: "nats-svc"`, `ports.monitor.enabled: false`); optional L4 TCP:4222 LoadBalancer via deploy/k8s/nats/nats-lb-values.yaml; NodePort 4222 to 30222 and 8222 to 30822 via deploy/local/nats-local-values.yaml for KIND. |
 | Service | nats-headless | Internal pod DNS and cluster peer discovery | ClusterIP None; exposes ports 4222, 8222, and 6222 for routes and Raft; publishes unready pods. |
 | ConfigMap | nats-config | Stores generated static nats.conf | Mounted at /etc/nats-config/nats.conf; defines $SYS and bounded DEFAULT quotas (max_file 180GB, 1536MB on KIND) with 3-tier SBAC users via env var passwords. |
 | PersistentVolumeClaim | nats-js-nats-0, nats-js-nats-1, nats-js-nats-2 | Durable JetStream FileStore WAL and R3 replicas | Provisioned from separate PV quota (separate from 100GiB node OS disk): 200Gi, cluster default or gp3/premium-rwo, maxSize 140Gi; 2Gi standard / 1Gi maxSize on KIND, mounted at /data. |
 | PodDisruptionBudget | nats | Protects Raft quorum during voluntary node drains | Explicitly enabled (`podDisruptionBudget.enabled: true`, `maxUnavailable 1`); `serviceAccount.enabled: false` (uses namespace default). |
 | Secret | nats-auth-secret | Holds server account passwords (sys-password, platform-password, app-password) | Created out-of-band; injected via container.env into NATS pods and NATS_SURVEYOR_PASSWORD into Surveyor. |
-| Deployment | nack | Reconciles JetStream CRDs into NATS via $JS.API.> | 1 replica (container jsc 0.25.0); runs -crd-connect, --control-loop, --namespace=nats, and --sync-interval=15s; 50m/64Mi -> 200m/128Mi, no pod affinity (shares node headroom). |
+| Deployment | nack | Reconciles JetStream CRDs into NATS via $JS.API.> | 1 replica (container jsc 0.25.0); runs --control-loop (Account CRD connection hierarchy), --namespace=nats, and --sync-interval=15s; 50m/64Mi -> 200m/128Mi, no pod affinity (shares node headroom). |
 | ServiceAccount | jetstream-controller | Kubernetes identity for the NACK controller pod | Created by NACK chart in namespace nats; bound to deployment nack. |
 | Role | jetstream-controller-role | Grants namespace-scoped watch and reconcile permissions for NACK | Allows events, secret reads, and CRUD on jetstream.nats.io resources and statuses inside namespace nats (namespaced: true). |
 | RoleBinding | jetstream-controller-role-binding | Binds NACK ServiceAccount to its Role | Scoped to namespace nats so no cluster-wide ClusterRole permissions are required. |

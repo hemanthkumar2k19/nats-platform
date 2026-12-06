@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-06
+
+### Added
+- Created `docs/platform-guides/overview.md` mapping all 6 Platform Standards guides (`cluster`, `server`, `account`, `user`, `stream`, `consumer`) to their Operations SOPs, source manifests, and architecture/sizing/observability docs.
+- Created Phase 1 Platform Standards and pre-change validation guides in `docs/platform-guides/cluster.md`, `docs/platform-guides/server.md`, `docs/platform-guides/account.md`, `docs/platform-guides/stream.md`, and `docs/platform-guides/consumer.md` (alongside existing `user.md`), incorporating NATS `2.15` desired-state reconciliation/evacuation, JetStream scaling anti-patterns, and Subject Hierarchy design standards.
+
+### Changed
+- Merged remaining unique sizing/co-location math, protocol defaults, storage quota tree, and references from `docs/guidelines.md` into `docs/platform-guides/{overview,server,account}.md`, updated `docs/deployment.md`, and removed redundant `docs/guidelines.md`.
+- Aligned `docs/deployment.md` (`nats-svc` `:4222` default port vs KIND `:8222` NodePort, NACK `--control-loop` Account CR connection behavior, and updated `operations/` / `platform-guides/` links) and linked `docs/platform-guides/overview.md` in `docs/operations/overview.md`.
+
 ## 2026-12-04
 
 ### Added

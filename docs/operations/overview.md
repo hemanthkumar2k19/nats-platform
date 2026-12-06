@@ -43,3 +43,5 @@ All operations run from a dedicated **operator / automation host** with:
 | [User Management](user.md) | `Create`, `Update (Permissions & Password Rotation)`, `Delete` |
 | [Stream Management](stream.md) | `Create`, `Update`, `Delete` (NACK `Stream` CRDs + runtime maintenance) |
 | [Consumer Management](consumer.md) | `Create`, `Update`, `Delete` (durable NACK `Consumer` CRDs + ACL sync) |
+
+For design standards, naming rules, quotas, and pre-change validation criteria behind these SOPs, see [Platform Standards Overview](../platform-guides/overview.md).
