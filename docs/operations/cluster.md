@@ -28,7 +28,13 @@ kubectl create namespace nats
 
 ```bash
 export NATS_SYS_PASSWORD="<set-strong-sys-password>"
+```
+
+```bash
 export NATS_DEFAULT_PLATFORM_PASSWORD="<set-strong-platform-password>"
+```
+
+```bash
 export NATS_DEFAULT_APP_PASSWORD="<set-strong-app-password>"
 ```
 
@@ -66,6 +72,16 @@ helm upgrade --install nats-surveyor ./deploy/k8s/charts/surveyor-0.20.12.tgz -n
 kubectl get pods,pvc -n nats -o wide
 ```
 Expected: `3` `nats` pods (`2/2`), `1` `nack` pod (`1/1`), `1` `nats-surveyor` pod (`1/1`), and `3` `Bound` `300Gi` PVCs across distinct worker nodes. Complete CLI checks in [Section 2](#2-cluster-validation--cli-context-setup).
+
+#### Rollback
+If initial provisioning fails mid-way, remove partial Helm releases and the namespace cleanly before retrying:
+```bash
+helm uninstall nats-surveyor nack nats -n nats --ignore-not-found
+```
+
+```bash
+kubectl delete namespace nats --ignore-not-found
+```
 
 ---
 
@@ -112,6 +128,24 @@ nats --context nats-sys-user-ctx server ls
 ```
 Expected: All `3` brokers online at the updated server version.
 
+#### Rollback
+If upgraded pods fail health or quorum checks, list the previous Helm revision and roll back the affected release(s) (check JetStream release notes before rolling back across major storage format changes):
+```bash
+helm history nats -n nats
+```
+
+```bash
+helm rollback nats <PREV_REVISION> -n nats --wait
+```
+
+```bash
+kubectl rollout status sts/nats -n nats
+```
+
+```bash
+nats --context nats-sys-user-ctx server ls
+```
+
 ---
 
 ### 1.3 Update
@@ -148,6 +182,20 @@ Expected: Clean config reload (`SIGHUP` sent) with no errors if `nats.conf` chan
 nats --context nats-sys-user-ctx server ls
 ```
 Expected: All `3` brokers online with healthy cluster quorum.
+
+#### Rollback
+For config or Pod-spec changes, roll back to the previous Helm revision (`reloader` applies the prior `nats.conf` via `SIGHUP`, or rolls pods back). Note that Kubernetes block PVCs cannot shrink online after expansion:
+```bash
+helm history nats -n nats
+```
+
+```bash
+helm rollback nats <PREV_REVISION> -n nats --wait
+```
+
+```bash
+nats --context nats-sys-user-ctx server ls
+```
 
 ---
 
@@ -187,6 +235,9 @@ Expected: `5` `nats` pods (`2/2`) on `5` distinct worker nodes with `5` `Bound` 
 nats --context nats-sys-user-ctx server ls
 ```
 Expected: All `5` servers active in the cluster and JetStream meta group.
+
+#### Rollback
+If scale-out fails to schedule or stabilize, **do not** run `helm rollback` blindly if new peers already joined JetStream Raft. Revert using [1.5 Remove Node](#15-remove-node) in sequence (`evacuate` if joined -> revert `replicas: 3` & `expectedServers: 3` + `helm upgrade` -> wait pod delete -> `peer-remove` -> delete `nats-js-nats-4`/`3` PVCs).
 
 ---
 
@@ -254,6 +305,9 @@ nats --context nats-sys-user-ctx server ls
 ```
 Expected: `3` active brokers with healthy JetStream quorum.
 
+#### Rollback
+Scale-in is **irreversible** once `peer-remove` and orphaned PVC deletions execute. To restore capacity later, follow [1.4 Add Node](#14-add-node). Before deleting `nats-js-nats-4`/`3`, aborting simply requires reverting `replicas: 5` + `expectedServers: 5` and running `helm upgrade`.
+
 ---
 
 ### 1.6 Delete
@@ -291,7 +345,15 @@ kubectl delete namespace nats
 
 #### Clean Up Local CLI Contexts
 ```bash
-nats context rm nats-sys-user-ctx -f && nats context rm nats-default-platform-user-ctx -f && nats context rm nats-default-app-user-ctx -f
+nats context rm nats-sys-user-ctx -f
+```
+
+```bash
+nats context rm nats-default-platform-user-ctx -f
+```
+
+```bash
+nats context rm nats-default-app-user-ctx -f
 ```
 
 #### Verify
@@ -299,6 +361,9 @@ nats context rm nats-sys-user-ctx -f && nats context rm nats-default-platform-us
 kubectl get ns nats
 ```
 Expected: `Error from server (NotFound): namespaces "nats" not found`.
+
+#### Rollback
+Decommissioning is **permanent** once PVCs and namespace `nats` are deleted. Recovery requires re-running [1.1 Create](#11-create), recreating NACK `Account`/`Stream`/`Consumer` CRDs, and restoring data via `nats stream restore` from pre-delete backups.
 
 ---
 

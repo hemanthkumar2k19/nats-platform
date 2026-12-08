@@ -6,6 +6,7 @@
 - Added commented dedicated-node-pool `nodeSelector` (`workload: nats`) and `tolerations` (`workload=nats:NoSchedule`) blocks across `deploy/k8s/{nats,nack,nats-surveyor}/dev-values/*.yaml` and documented the Shared EKS placement option in `docs/deployment.md`.
 
 ### Changed
+- Standardized all 7 runbooks in `docs/operations/` (`overview.md`, `cluster.md`, `server.md`, `account.md`, `user.md`, `stream.md`, `consumer.md`) with a GitHub repo-first quick journey in `overview.md`, strict single-command copy blocks across every procedure, and inline `Rollback` steps directly under each mutating operation.
 - Fixed `run_denied` / `run_expected_isolation` in `scripts/verify-{platform,app,sys}-access.sh` to detect server-logged `Permissions Violation` / `Authorization Violation` messages before checking exit status, avoiding false negatives when `nats req` or `nats server ping` exit `0` after async permission errors.
 - Updated `docs/operations/overview.md` Section 3 into an ordered `Recommended Operations Order & Readiness Gates` table explaining why top-down provisioning / reverse decommissioning order is required and what each gate validates before moving to the next SOP.
 - Added fail-fast layered diagnostics (`Tooling/Credentials` -> `TCP Network Reachability` -> `NATS AuthN/RTT` -> `Subsystem/Resource Readiness` -> `End-to-End Smoke Test` -> `RBAC Guardrails`) and fixed `nats-auth-secret` fallback key lookup (`sys-password`, `platform-password`, `app-password`) across all four scripts in `scripts/`.

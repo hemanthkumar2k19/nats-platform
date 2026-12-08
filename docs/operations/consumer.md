@@ -76,6 +76,16 @@ nats --context nats-<app-username>-ctx consumer info <STREAM_NAME> <CONSUMER_NAM
 ```
 Expected: Application User can read consumer info without `Permissions Violation` (confirming SBAC ACL alignment).
 
+#### Rollback
+Delete the newly created Consumer CRD (and revert `<app-user>` ACLs via [User Update](user.md#option-a-update-permissions-allow--deny-acls----zero-downtime-sighup) if added for this consumer):
+```bash
+kubectl delete -n nats -f <consumer-manifest>.yaml --ignore-not-found
+```
+
+```bash
+kubectl get consumers -n nats
+```
+
 ---
 
 ### 2.2 Update
@@ -119,12 +129,24 @@ kubectl logs -n nats deploy/nack --tail=20
 ```
 Expected: Zero NACK reconciliation errors.
 
-- **Optional Runtime Consumer Maintenance (`Platform User`)**:
-  ```bash
-  # Rebalance consumer Raft leader off current broker
-  nats --context nats-<account>-platform-user-ctx consumer cluster step-down <STREAM_NAME> <CONSUMER_NAME>
-  ```
-  *(To pause a consumer persistently, set `spec.pauseUntil` in the `Consumer` CRD rather than `nats consumer pause` so `--control-loop` stays aligned.)*
+Optional runtime consumer maintenance (`Platform User`; to pause persistently, set `spec.pauseUntil` in the `Consumer` CRD):
+```bash
+nats --context nats-<account>-platform-user-ctx consumer cluster step-down <STREAM_NAME> <CONSUMER_NAME>
+```
+
+#### Rollback
+Restore `<consumer-manifest>.yaml` from the previous Git revision and re-apply:
+```bash
+git checkout HEAD~1 -- <consumer-manifest>.yaml
+```
+
+```bash
+kubectl apply -n nats -f <consumer-manifest>.yaml
+```
+
+```bash
+kubectl wait --for=condition=Ready consumer/<cr-name> -n nats --timeout=60s
+```
 
 ---
 
@@ -153,3 +175,13 @@ Expected: `<cr-name>` no longer listed.
 nats --context nats-<account>-platform-user-ctx consumer ls <STREAM_NAME>
 ```
 Expected: `<CONSUMER_NAME>` no longer present on `<STREAM_NAME>`.
+
+#### Rollback
+Re-apply `<consumer-manifest>.yaml` from Git (previous ack cursor state is discarded; delivery restarts per `spec.deliverPolicy` unless stream messages were removed by `workqueue`/`interest` retention):
+```bash
+kubectl apply -n nats -f <consumer-manifest>.yaml
+```
+
+```bash
+kubectl wait --for=condition=Ready consumer/<cr-name> -n nats --timeout=60s
+```

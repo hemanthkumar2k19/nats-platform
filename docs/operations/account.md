@@ -47,6 +47,9 @@ Export strong passwords for the new account's `Platform User` and `Application U
 
 ```bash
 export NATS_NEW_PLATFORM_PASSWORD="<set-strong-platform-password>"
+```
+
+```bash
 export NATS_NEW_APP_PASSWORD="<set-strong-app-password>"
 ```
 
@@ -191,6 +194,28 @@ nats --context nats-<account>-platform-user-ctx account info
 ```
 Expected: JetStream enabled with exact `Max File`, `Max Streams`, and `Max Consumers` matching `nats-values.yaml`.
 
+#### Rollback
+Remove the newly created tenant resources in strict reverse order (`Account` CRD -> `nats-values.yaml` -> Secrets):
+```bash
+kubectl delete -n nats -f <account>-account.yaml --ignore-not-found
+```
+
+```bash
+helm rollback nats <PREV_REVISION> -n nats --wait
+```
+
+```bash
+kubectl delete secret <account>-platform-auth <account>-app-auth -n nats --ignore-not-found
+```
+
+```bash
+kubectl patch secret nats-auth-secret -n nats --type=json -p='[{"op":"remove","path":"/data/<account>-platform-password"},{"op":"remove","path":"/data/<account>-app-password"}]'
+```
+
+```bash
+nats context rm nats-<account>-platform-user-ctx -f
+```
+
 ---
 
 ### 2.2 Update
@@ -236,6 +261,16 @@ Expected: Clean `SIGHUP` config reload log with zero errors.
 nats --context nats-<account>-platform-user-ctx account info
 ```
 Expected: Updated JetStream quotas reflected immediately.
+
+#### Rollback
+Revert `nats-values.yaml` (or roll back the Helm revision) and restore the previous `Account` CRD if modified (if streams already grew above the older `max_file`, trim/purge streams before lowering quotas back):
+```bash
+helm rollback nats <PREV_REVISION> -n nats --wait
+```
+
+```bash
+kubectl apply -n nats -f <account>-account.yaml
+```
 
 ---
 
@@ -296,7 +331,11 @@ kubectl patch secret nats-auth-secret -n nats --type=json -p='[{"op":"remove","p
 ```
 
 ```bash
-nats context rm nats-<account>-platform-user-ctx -f && nats context rm nats-<account>-app-user-ctx -f
+nats context rm nats-<account>-platform-user-ctx -f
+```
+
+```bash
+nats context rm nats-<account>-app-user-ctx -f
 ```
 
 #### Verify
@@ -309,3 +348,6 @@ Expected: `<ACCOUNT>` no longer appears in the active account report.
 kubectl get pods,accounts -n nats
 ```
 Expected: `3` `nats` pods (`2/2`) and `nack` (`1/1`) healthy with `<account>-account` removed.
+
+#### Rollback
+Once `Stream` CRDs and `nats-values.yaml` entries are deleted, persisted account messages cannot be recovered without a prior `nats stream backup`. To rebuild the account schema from Git, roll back `nats-values.yaml` (`helm rollback nats <PREV_REVISION> -n nats --wait`), recreate Secrets from Vault/backup, and re-apply `<account>-account.yaml` and stream/consumer CRDs.

@@ -38,12 +38,12 @@ Expected: Target NACK `Account` CR (e.g., `default-account`) shows `Ready=True`.
 ```bash
 nats --context nats-<account>-platform-user-ctx account info
 ```
-Expected: Current `Streams` count is below `Max Streams` (e.g., `10` in `DEFAULT`) and remaining `Max File` quota accommodates the new stream's `maxBytes * 3` (`R=3`) footprint.
+Expected: Current `Streams` count is below `Max Streams` (e.g., `10` in `DEFAULT`) and remaining `Max File` quota accommodates `maxBytes * 3` (`R=3`).
 
 ```bash
 nats --context nats-<account>-platform-user-ctx stream ls
 ```
-Expected: Confirm proposed `spec.subjects` do not overlap with any existing stream in the same account (NATS rejects overlapping stream subjects unless intentionally configured with mirrors/sources).
+Expected: Confirm proposed `spec.subjects` do not overlap with any existing stream in the same account.
 
 #### Step 1: Create Stream Manifest
 Copy [deploy/k8s/nack/defaults/03-stream.yaml](../../deploy/k8s/nack/defaults/03-stream.yaml) and configure `metadata.name`, `metadata.namespace: nats`, `spec.name`, `spec.subjects`, `spec.account`, `storage: file`, `replicas: 3`, and bounded retention (`maxAge`, `maxMsgs`, `maxBytes`).
@@ -76,6 +76,16 @@ Expected: `Storage: File`, `Replicas: 3`, all `3` broker replicas online with an
 kubectl logs -n nats deploy/nack --tail=20
 ```
 Expected: Clean reconciliation log with zero errors.
+
+#### Rollback
+Remove the newly created Stream CRD (note: deletes any test messages already published to `<STREAM_NAME>`):
+```bash
+kubectl delete -n nats -f <stream-manifest>.yaml --ignore-not-found
+```
+
+```bash
+kubectl get streams -n nats
+```
 
 ---
 
@@ -125,14 +135,28 @@ kubectl logs -n nats deploy/nack --tail=20
 ```
 Expected: Zero NACK reconciliation errors.
 
-- **Optional Runtime Stream Maintenance (`Platform User`)**:
-  ```bash
-  # Rebalance stream Raft leader off current broker
-  nats --context nats-<account>-platform-user-ctx stream cluster step-down <STREAM_NAME>
+Optional runtime stream maintenance (`Platform User`):
+```bash
+nats --context nats-<account>-platform-user-ctx stream cluster step-down <STREAM_NAME>
+```
 
-  # Intentionally clear all messages in a non-production stream (keeps stream definition)
-  nats --context nats-<account>-platform-user-ctx stream purge <STREAM_NAME> -f
-  ```
+```bash
+nats --context nats-<account>-platform-user-ctx stream purge <STREAM_NAME> -f
+```
+
+#### Rollback
+Restore `<stream-manifest>.yaml` to the previous Git version and re-apply (messages already dropped by a tighter retention limit cannot be recovered without a prior backup):
+```bash
+git checkout HEAD~1 -- <stream-manifest>.yaml
+```
+
+```bash
+kubectl apply -n nats -f <stream-manifest>.yaml
+```
+
+```bash
+kubectl wait --for=condition=Ready stream/<cr-name> -n nats --timeout=60s
+```
 
 ---
 
@@ -149,7 +173,11 @@ Expected: Identify all durable consumers attached to `<STREAM_NAME>` so their `C
 ```bash
 nats --context nats-<account>-platform-user-ctx stream info <STREAM_NAME>
 ```
-Expected: Confirm persisted messages can be deleted (or back up first via `nats --context nats-<account>-platform-user-ctx stream backup <STREAM_NAME> <backup-dir>`).
+Expected: Confirm persisted messages can be deleted (or back up first):
+
+```bash
+nats --context nats-<account>-platform-user-ctx stream backup <STREAM_NAME> <backup-dir>
+```
 
 #### Step 1: Delete Dependent Consumer CRDs First
 Delete all NACK `Consumer` CRDs bound to `<STREAM_NAME>` ([Consumer Management](consumer.md#23-delete)).
@@ -169,3 +197,17 @@ Expected: `<cr-name>` no longer listed.
 nats --context nats-<account>-platform-user-ctx stream ls
 ```
 Expected: `<STREAM_NAME>` no longer present in the account.
+
+#### Rollback
+If the stream was deleted unintentionally, recreate the Stream CRD from Git and restore persisted messages from the pre-delete backup (consumer cursors must also be recreated via [Consumer Create](consumer.md#21-create)):
+```bash
+kubectl apply -n nats -f <stream-manifest>.yaml
+```
+
+```bash
+kubectl wait --for=condition=Ready stream/<cr-name> -n nats --timeout=60s
+```
+
+```bash
+nats --context nats-<account>-platform-user-ctx stream restore <STREAM_NAME> <backup-dir>
+```

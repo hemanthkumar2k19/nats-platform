@@ -147,6 +147,24 @@ nats --context nats-<username>-ctx stream ls
 ```
 Expected (Application User): `nats: error: Permissions Violation` (confirms JetStream admin APIs remain blocked).
 
+#### Rollback
+Remove the newly added user from `nats-values.yaml`, delete its Secrets, and clear the CLI context:
+```bash
+helm rollback nats <PREV_REVISION> -n nats --wait
+```
+
+```bash
+kubectl delete secret <role-auth-secret> -n nats --ignore-not-found
+```
+
+```bash
+kubectl patch secret nats-auth-secret -n nats --type=json -p='[{"op":"remove","path":"/data/<username>-password"}]'
+```
+
+```bash
+nats context rm nats-<username>-ctx -f
+```
+
 ---
 
 ### 2.2 Update
@@ -173,6 +191,11 @@ Use when adding approved business topics, binding a new SRE-provisioned `<STREAM
    nats --context nats-<username>-ctx pub <new-allowed-subject> '{"test":"ok"}'
    ```
 
+   **Rollback (Permissions)**: Roll back `nats-values.yaml` via Helm (`reloader` applies previous ACLs via zero-downtime `SIGHUP`):
+   ```bash
+   helm rollback nats <PREV_REVISION> -n nats --wait
+   ```
+
 #### Option B: Rotate Password (Secret Update + Rolling Pod Restart)
 > **Critical Kubernetes Behavior**: Updating `nats-auth-secret` alone (even with `SIGHUP`) does **not** refresh `NATS_*_PASSWORD` environment variables inside already-running containers. A rolling restart of `sts/nats` (and dependent platform components if rotating `sys-user` or `<account>-platform-user`) is mandatory.
 
@@ -193,24 +216,34 @@ Use when adding approved business topics, binding a new SRE-provisioned `<STREAM
    nats --context nats-sys-user-ctx server cluster step-down
    ```
    ```bash
-   kubectl rollout restart sts/nats -n nats && kubectl rollout status sts/nats -n nats
+   kubectl rollout restart sts/nats -n nats
+   ```
+   ```bash
+   kubectl rollout status sts/nats -n nats
    ```
 
 3. Restart dependent platform consumers if you rotated their credentials:
    - If rotating `<account>-platform-user`:
      ```bash
-     kubectl rollout restart deployment/nack -n nats && kubectl rollout status deployment/nack -n nats
+     kubectl rollout restart deployment/nack -n nats
+     ```
+     ```bash
+     kubectl rollout status deployment/nack -n nats
      ```
    - If rotating `sys-user`:
      ```bash
-     kubectl rollout restart deployment/nats-surveyor -n nats && kubectl rollout status deployment/nats-surveyor -n nats
+     kubectl rollout restart deployment/nats-surveyor -n nats
+     ```
+     ```bash
+     kubectl rollout status deployment/nats-surveyor -n nats
      ```
    - If rotating an Application User: roll/refresh application deployments consuming `<role-auth-secret>`.
 
 4. Update your local `nats` CLI context and verify both old-password rejection and new-password login:
    ```bash
-   nats --server="nats://127.0.0.1:4222" --user="<username>" --password="<old-password>" pub _ping "blocked" || echo "Old password rejected"
+   nats --server="nats://127.0.0.1:4222" --user="<username>" --password="<old-password>" pub _ping "blocked"
    ```
+   Expected: Fails with `Authorization Violation` (old password rejected).
    ```bash
    nats context save nats-<username>-ctx --server="nats://127.0.0.1:4222" --user="<username>" --password="${NATS_ROTATED_PASSWORD}"
    ```
@@ -218,6 +251,17 @@ Use when adding approved business topics, binding a new SRE-provisioned `<STREAM
    nats --context nats-<username>-ctx rtt
    ```
    Expected: Clean round-trip latency response with zero `Authorization Violation` (also verify `pub` / `stream info` or `nats-sys-user-ctx server ping` as appropriate for the role).
+
+   **Rollback (Password Rotation)**: Patch `nats-auth-secret` and `<role-auth-secret>` back to `<old-password>`, then repeat steps `2` and `3` (`rollout restart sts/nats` and dependent controllers/apps) and restore the CLI context:
+   ```bash
+   kubectl patch secret nats-auth-secret -n nats -p '{"stringData":{"<secret-key>":"<old-password>"}}'
+   ```
+   ```bash
+   kubectl patch secret <role-auth-secret> -n nats -p '{"stringData":{"password":"<old-password>"}}'
+   ```
+   ```bash
+   kubectl rollout restart sts/nats -n nats
+   ```
 
 ---
 
@@ -267,3 +311,17 @@ Expected: `Authorization Violation` (deleted credentials are rejected across all
 kubectl get pods -n nats
 ```
 Expected: All `3` `nats` pods (`2/2`), `nack` (`1/1`), and `nats-surveyor` (`1/1`) remain `Running`.
+
+#### Rollback
+Restore the deleted user and env var in `nats-values.yaml` via Helm rollback and recreate the Secrets from Vault/backup:
+```bash
+helm rollback nats <PREV_REVISION> -n nats --wait
+```
+
+```bash
+kubectl patch secret nats-auth-secret -n nats -p '{"stringData":{"<username>-password":"<restored-password>"}}'
+```
+
+```bash
+kubectl create secret generic <role-auth-secret> -n nats --from-literal=user="<username>" --from-literal=password="<restored-password>"
+```
