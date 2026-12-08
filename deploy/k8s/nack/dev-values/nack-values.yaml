@@ -98,8 +98,8 @@ namespaceOverride: "nats"
 # podAnnotations: {}
 # securityContext: {}
 # containerSecurityContext: {}
-# No pod affinity/anti-affinity: lightweight helper pod schedules freely into
-# the ~1 vCPU / ~4 GB node headroom left beside 1-per-node NATS pods.
+# No pod affinity/anti-affinity: schedules onto separate Shared EKS nodes (or into
+# remaining ~500m CPU / ~4 GB node headroom if co-located on 2 vCPU / 8 GB NATS nodes).
 # affinity: {}
 # Optional Dedicated Node Pool placement (uncomment to co-locate in the NATS node group headroom):
 # nodeSelector:

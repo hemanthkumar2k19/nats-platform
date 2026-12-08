@@ -14,7 +14,7 @@ Provisions namespace `nats`, auth Secrets, the 3-node `nats` cluster, `nack` con
 ```bash
 kubectl get nodes -o wide
 ```
-Expected: At least `3` worker nodes in `Ready` state (`>= 4 vCPU / 16 GB RAM`).
+Expected: At least `3` worker nodes in `Ready` state (`>= 2 vCPU / 8 GB RAM`).
 
 ```bash
 kubectl get storageclass
@@ -153,7 +153,7 @@ Expected: All `3` brokers online with healthy cluster quorum.
 
 ### 1.4 Add Node
 
-Scales the cluster up in **odd increments (`3 -> 5 -> 7`)** to preserve Raft quorum. Provision `>= 5` worker nodes (`4 vCPU / 16 GB`) **before** scaling so `podAntiAffinity` can schedule `nats-3` and `nats-4`.
+Scales the cluster up in **odd increments (`3 -> 5 -> 7`)** to preserve Raft quorum. Provision `>= 5` worker nodes (`2 vCPU / 8 GB`) **before** scaling so `podAntiAffinity` can schedule `nats-3` and `nats-4`.
 
 #### Pre-Check
 ```bash

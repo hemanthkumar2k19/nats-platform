@@ -70,7 +70,7 @@ service:
 #      hosts:
 #        - chart-example.local
 
-# Lightweight exporter sized to run in the ~1 vCPU / ~4 GB node headroom beside NATS.
+# Lightweight exporter sized for separate Shared EKS nodes (or remaining node headroom).
 # No pod affinity is configured so Kubernetes can schedule/reschedule it across any node.
 resources:
   requests:

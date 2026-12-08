@@ -1,7 +1,7 @@
 # NATS Official Helm Chart Values (nats/nats)
 # Reference structure from: helm show values nats/nats (chart version 2.15.3)
 # Active settings below target a Managed Kubernetes Dev environment
-# (3 worker nodes: 4 vCPU, 16 GB RAM, 100 GB PVC budget per node).
+# (3 worker nodes: 2 vCPU, 8 GB RAM, 300Gi PV capacity per node).
 # Unused/optional master chart sections remain commented for reference.
 
 # ------------------------------------------------------------------------------
@@ -217,8 +217,8 @@ container:
   # Passwords are sourced from K8s Secret nats-auth-secret rather than stored
   # plaintext in Helm values or the rendered nats-config ConfigMap.
   env:
-    # Go soft memory limit (~78% of 12Gi container limit) so GC runs before OOMKill
-    GOMEMLIMIT: "9600MiB"
+    # Go soft memory limit (~78% of 4Gi container limit) so GC runs before OOMKill
+    GOMEMLIMIT: "3200MiB"
     NATS_SYS_PASSWORD:
       valueFrom:
         secretKeyRef:
@@ -239,15 +239,15 @@ container:
   # livenessProbe: {}
   # merge: {}
   # patch: []
-  # Managed K8s Dev sizing for dedicated NATS worker nodes (4 vCPU / 16 GB RAM).
-  # Reserves ~1 vCPU and ~4 GB per node for OS, kubelet, DaemonSets, reloader, NACK, and Surveyor.
+  # Managed K8s Dev sizing for dedicated NATS worker nodes (2 vCPU / 8 GB RAM).
+  # Reserves ~500m CPU and ~4 GB RAM per node for OS, kubelet, DaemonSets, reloader, and Page Cache.
   resources:
     requests:
-      cpu: 1000m
-      memory: 4Gi
+      cpu: 500m
+      memory: 1Gi
     limits:
-      cpu: 3000m
-      memory: 12Gi
+      cpu: 1500m
+      memory: 4Gi
 
 reloader:
   enabled: true

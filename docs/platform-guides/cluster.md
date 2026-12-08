@@ -24,7 +24,7 @@ Anyone designing or modifying cluster manifests must verify every invariant belo
 | --- | --- | --- |
 | **Cluster Topology** | Always `StatefulSet` with **odd replica count** (`3` for Dev; `5` only if scaling) and `config.cluster.enabled: true`. | Ensures Raft meta-group quorum (`2/3` or `3/5`); even replica counts provide no extra fault tolerance. |
 | **Pod Anti-Affinity** | Hard `podAntiAffinity` (`kubernetes.io/hostname`) scoped to `app.kubernetes.io/name: nats`, `component: nats`. | Enforces strict `1` NATS broker per worker node so one node outage loses at most `1` Raft replica. |
-| **Helper Scheduling** | `nack` and `nats-surveyor` must have **no pod affinity/anti-affinity**. | Helper pods float into remaining `~1 vCPU / ~4 GB` node headroom without blocking NATS pods. |
+| **Helper Scheduling** | `nack` and `nats-surveyor` have **no pod affinity/anti-affinity** (and stay untainted by default). | Helpers schedule onto separate Shared EKS nodes (away from NATS broker outages) or into remaining node headroom. |
 | **Cross-Chart Sync** | `config.cluster.replicas` (`nats-values.yaml`) **must equal** `config.expectedServers` (`nats-surveyor-values.yaml`). | Surveyor alerts accurately on missing servers only when `expectedServers` matches broker count. |
 | **Client Route Discovery** | Keep `config.cluster.noAdvertise: true` (`nats-values.yaml`). | External clients behind `nats-client-nlb` cannot route to internal pod IPs in `connect_urls`; intra-cluster routing still meshes via `nats-headless:6222`. |
 | **External Exposure** | Keep `nats-svc` `ClusterIP` by default; external access uses L4 TCP passthrough (`nats-lb-values.yaml`) with `8222` strictly internal. | Preserves NATS server-first `INFO` -> TLS upgrade compatibility and blocks unauthenticated `/varz` exposure. |
@@ -34,7 +34,7 @@ Anyone designing or modifying cluster manifests must verify every invariant belo
 ## 3. Guidelines & Guardrails (NATS 2.15 Alignment)
 
 - **NATS `2.15` Desired-State Meta Reconciliation**: NATS `2.15` continuously reconciles cluster stream/consumer placements toward desired state, resuming safely across pod restarts or transient partitions without brittle manual state repair. Operations still follow ordered Raft hygiene (`step-down` -> `evacuate` -> StatefulSet shrink -> `peer-remove` on stopped servers only).
-- **Scale Before Upgrading Topology**: Provision new worker nodes (`4 vCPU / 16 GB`, `300Gi` PV quota) **before** raising `config.cluster.replicas`, and keep scaling changes paired with `nats-surveyor-values.yaml` (`expectedServers`).
+- **Scale Before Upgrading Topology**: Provision new worker nodes (`2 vCPU / 8 GB`, `300Gi` PV quota) **before** raising `config.cluster.replicas`, and keep scaling changes paired with `nats-surveyor-values.yaml` (`expectedServers`).
 - **Network Boundary Policy**: Keep Gateway (`7222`) and Leafnode (`7422`) disabled in Phase 1; cross-cluster federation is out of scope.
 - **No Unreviewed Public LoadBalancers**: Never apply `nats-lb-values.yaml` or `nats-surveyor-ingress.yaml` in cloud clusters with empty `annotations: {}`; SRE must supply internal-only cloud LB/Ingress annotations.
 - **Vendored Chart Integrity**: Keep upstream charts sealed as `.tgz` archives inside `deploy/k8s/charts/` (`nats-2.15.3.tgz`, `nack-0.36.0.tgz`, `surveyor-0.20.12.tgz`); keep all environment customizations inside `dev-values/` and platform-agnostic manifests inside `deploy/k8s/manifests/`.

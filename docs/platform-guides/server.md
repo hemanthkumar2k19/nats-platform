@@ -22,17 +22,17 @@ Verify every resource ratio and lifecycle invariant below before modifying `nats
 
 | Setting | Phase 1 Dev Baseline | Standard Rule / Formula | Validation / Why |
 | --- | --- | --- | --- |
-| **Worker Node Sizing** | `4 vCPU / 16 GB RAM` (`3` dedicated nodes) | Leave `~1 vCPU / ~4 GB` free per node for OS, `kubelet`, `nack`, `nats-surveyor`. | Prevents node starvation when NATS + helpers co-locate on a node. |
-| **NATS CPU (Req / Limit)** | `1000m` / `3000m` | `25%` req / `75%` limit of node vCPU (`>= +30%` burst over steady demand). | Avoids CFS throttling during Raft catchup and connection storms. |
-| **NATS RAM (Req / Limit)** | `4Gi` / `12Gi` | `25%` req / `75%` limit of node RAM (sized for worst-case Stream/Meta Leader). | Leaders hold dedup tables and read caches consuming multiples of follower RAM. |
-| **`GOMEMLIMIT`** | `"9600MiB"` | **`75% - 80%` of container `limits.memory`**. | Triggers Go GC inside container cgroup before Linux `OOMKill` (`Exit 137`). |
+| **Worker Node Sizing** | `2 vCPU / 8 GB RAM` (`3` dedicated `m6i.large` nodes) | Leave `~500m CPU / ~4 GB RAM` free per node for OS, `kubelet`, `reloader`, and Linux Page Cache (`nack`/`surveyor` run on separate Shared EKS nodes). | Prevents CPU/page-cache starvation (`m6i.xlarge` `4 vCPU / 16 GB` if heavy EKS DaemonSets exceed headroom). |
+| **NATS CPU (Req / Limit)** | `500m` / `1500m` | `25%` req / `75%` limit of node vCPU (`>= +30%` burst over `334 mCPU` need). | Avoids CFS throttling during `3x` bursts and Raft catchup. |
+| **NATS RAM (Req / Limit)** | `1Gi` / `4Gi` | `12.5%` req / `50%` limit of node RAM (sized for leader skew + `72h` replays). | Covers `709 MB` steady heap + replay spikes while leaving `~3-4 GB` host RAM for OS Page Cache. |
+| **`GOMEMLIMIT`** | `"3200MiB"` | **`75% - 80%` of container `limits.memory`**. | Triggers Go GC inside container cgroup before Linux `OOMKill` (`Exit 137`). |
 | **Helper Sidecar / Pods** | `reloader`: `10m/32Mi` -> `50m/64Mi`; `nack` & `surveyor`: `50m/64Mi` -> `200m/128Mi` | Bounded requests and limits on every container. | Ensures `LimitRange` compliance and predictable node headroom. |
 | **JetStream PVC** | `300Gi` dedicated RWO SSD (`gp3` / `premium-rwo`) | Separate from node OS disk; **never use `ReadWriteMany` (NFS/EFS)**. | POSIX network filesystems break JetStream fsync latency and Raft safety. |
 | **`fileStore.maxSize`** | `210Gi` / pod | **`<= 70%` of `fileStore.pvc.size`**. | Reserves `30%` disk headroom for Raft WAL, snapshots, and compaction (`ENOSPC` protection). |
 | **Lame Duck Shutdown** | `lameDuckGracePeriod: 10s`, `lameDuckDuration: 30s`, `terminationGracePeriodSeconds: 60` | **`terminationGracePeriodSeconds >= grace + duration + 20s`**. | Guarantees clean client drain before `SIGKILL` during rolling upgrades or node drain. |
 | **Protocol Defaults** | `max_payload: 1MB`, `max_pending: 64MB`, `max_connections: 64K`, `write_deadline: 10s`, `ping_interval: 2m` | Keep `max_pending >= 10x` peak payload; cap `max_connections`/`max_subscriptions` in shared Prod; set worker `LimitNOFILE=800000` for high-FD Prod nodes. | Drops slow consumers before broker heap stalls and protects OS file descriptors. |
 
-- **Worst-Case Single-Node Co-location (`nats` + `reloader` + `nack` + `surveyor` [+ future `otel-collector` `100m/250m`, `128Mi/256Mi`])**: `~1.11 - 1.21 vCPU` / `~4.15 - 4.28 Gi` requests (`<=` node `Allocatable`), `~3.45 - 3.70 vCPU` / `~12.31 - 12.56 Gi` limits (leaves `~3.4 - 3.7 GB` + OS CPU headroom).
+- **Single-Node Co-location Check (`nats` + `reloader` [+ `nack` + `surveyor` if co-located])**: `500m`/`1Gi` (`nats` alone) or `~610 mCPU` / `~1.16 Gi` requests with all helpers (`~1.95 vCPU` / `~4.31 Gi` max limits, leaving `~3.7 GB` + OS headroom on `2 vCPU / 8 GB` nodes).
 - **`300 GiB`/Node `@ 72h` Throughput Ceiling**: Supports **`300` avg JS/s** (`2.5 KiB` avg / `5 KiB` max, `1,500` peak writes/s, `7.46 MB/s` peak write BW); free host RAM serves reads via Linux OS Page Cache.
 
 ---

@@ -97,7 +97,7 @@ flowchart TD
 
 | Kubernetes Object | Resource Name | Purpose | Notes |
 | --- | --- | --- | --- |
-| StatefulSet | nats | Runs 3 NATS broker pods with config reloader sidecars | Replicas 3, max 1 pod per node via podAntiAffinity, LDM preStop 10s + 30s, termination grace 60s, CPU 1000m/3000m, RAM 4Gi/12Gi, GOMEMLIMIT 9600MiB (scaled down on KIND). |
+| StatefulSet | nats | Runs 3 NATS broker pods with config reloader sidecars | Replicas 3, max 1 pod per node via podAntiAffinity, LDM preStop 10s + 30s, termination grace 60s, CPU 500m/1500m, RAM 1Gi/4Gi, GOMEMLIMIT 3200MiB (scaled down on KIND). |
 | Service | nats-svc | Client service entrypoint (plus KIND monitor NodePort) | ClusterIP :4222 by default for Managed K8s (`service.name: "nats-svc"`, `ports.monitor.enabled: false`); optional L4 TCP:4222 LoadBalancer via deploy/k8s/nats/dev-values/nats-lb-values.yaml; NodePort 4222 to 30222 and 8222 to 30822 via deploy/local/nats-local-values.yaml for KIND. |
 | Service | nats-headless | Internal pod DNS and cluster peer discovery | ClusterIP None; exposes ports 4222, 8222, and 6222 for routes and Raft; publishes unready pods. |
 | ConfigMap | nats-config | Stores generated static nats.conf | Mounted at /etc/nats-config/nats.conf; defines $SYS and bounded DEFAULT quotas (max_file 180GB, 1536MB on KIND) with 3-tier SBAC users via env var passwords. |
