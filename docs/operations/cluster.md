@@ -1,148 +1,15 @@
-# Cluster Management
+# Cluster Management (Day-2 Operations)
 
-Standard Helm and NATS-guided procedures for initial provisioning (`1.1 Create` -> `1.2 CLI Setup & Validation`) and Day-2 cluster operations (`2.1` to `2.5`). Ensure [Overview](overview.md) prerequisites are met first.
+Day-2 Helm and NATS-guided procedures for upgrading, updating, scaling, and decommissioning the 3-node NATS cluster.
 
----
-
-## 1. Initial Provisioning & CLI Setup
-
-### 1.1 Create
-
-Provisions namespace `nats`, auth Secrets, the 3-node `nats` cluster, `nack` controller, and `nats-surveyor` (without deploying sample `Stream` or `Consumer` resources).
-
-#### Pre-Check
-```bash
-kubectl get nodes -o wide
-```
-Expected: At least `3` worker nodes in `Ready` state (`>= 2 vCPU / 8 GB RAM`).
-
-```bash
-kubectl get storageclass
-```
-Expected: Fast SSD `StorageClass` present (e.g., `gp3` on EKS or `premium-rwo` on GKE).
-
-#### Create Namespace & Auth Secrets
-```bash
-kubectl create namespace nats
-```
-
-```bash
-export NATS_SYS_PASSWORD="<set-strong-sys-password>"
-```
-
-```bash
-export NATS_DEFAULT_PLATFORM_PASSWORD="<set-strong-platform-password>"
-```
-
-```bash
-export NATS_DEFAULT_APP_PASSWORD="<set-strong-app-password>"
-```
-
-```bash
-kubectl create secret generic nats-auth-secret -n nats --from-literal=sys-password="${NATS_SYS_PASSWORD}" --from-literal=platform-password="${NATS_DEFAULT_PLATFORM_PASSWORD}" --from-literal=app-password="${NATS_DEFAULT_APP_PASSWORD}"
-```
-
-```bash
-kubectl create secret generic default-platform-auth -n nats --from-literal=user="default-platform-user" --from-literal=password="${NATS_DEFAULT_PLATFORM_PASSWORD}"
-```
-
-```bash
-kubectl create secret generic default-app-auth -n nats --from-literal=user="default-app-user" --from-literal=password="${NATS_DEFAULT_APP_PASSWORD}"
-```
-
-#### Deploy NATS Cluster (`2.15.3` Local Chart)
-```bash
-helm upgrade --install nats ./deploy/k8s/charts/nats-2.15.3.tgz -n nats -f deploy/k8s/nats/dev-values/nats-values.yaml --wait
-```
-*(Release naming, cluster name `"nats"`, and namespace `"nats"` are pinned in the Helm values files. Pass `--set config.jetstream.fileStore.pvc.storageClassName=gp3` or `premium-rwo` if the cluster default StorageClass is not fast SSD. Add `-f deploy/k8s/nats/dev-values/nats-lb-values.yaml` if exposing external L4 client ingress.)*
-
-#### Deploy NACK Controller (`0.36.0` Local Chart)
-```bash
-helm upgrade --install nack ./deploy/k8s/charts/nack-0.36.0.tgz -n nats -f deploy/k8s/nack/dev-values/nack-values.yaml --wait
-```
-
-#### Deploy NATS Surveyor (`0.20.12` Local Chart)
-```bash
-helm upgrade --install nats-surveyor ./deploy/k8s/charts/surveyor-0.20.12.tgz -n nats -f deploy/k8s/nats-surveyor/dev-values/nats-surveyor-values.yaml --wait
-```
-*(Apply `kubectl apply -n nats -f deploy/k8s/manifests/nats-surveyor-ingress.yaml` after filling platform annotations if external ALB metrics scraping is required.)*
-
-#### Verify
-```bash
-kubectl get pods,pvc -n nats -o wide
-```
-Expected: `3` `nats` pods (`2/2`), `1` `nack` pod (`1/1`), `1` `nats-surveyor` pod (`1/1`), and `3` `Bound` `300Gi` PVCs across distinct worker nodes. Proceed immediately to [1.2 Validation & CLI Context Setup](#12-validation--cli-context-setup).
-
-#### Rollback
-If initial provisioning fails mid-way, remove partial Helm releases and the namespace cleanly before retrying:
-```bash
-helm uninstall nats-surveyor nack nats -n nats --ignore-not-found
-```
-
-```bash
-kubectl delete namespace nats --ignore-not-found
-```
+- **Day-0 Initial Setup**: For first-time namespace/Secret creation, Helm installation, default NACK resources, CLI context setup (`nats-sys-user-ctx`), and smoke tests, see [Day-0 Installation Guide](../installation.md).
+- **Prerequisites**: Ensure [Overview](overview.md) prerequisites, an active `kubectl port-forward -n nats svc/nats-svc 4222:4222` tunnel (not needed on KIND), and `nats-sys-user-ctx` ([Installation Step 4](../installation.md#step-4-set-up-connectivity--cli-contexts)) are active before running Day-2 commands.
 
 ---
 
-### 1.2 Validation & CLI Context Setup
+## 1. Cluster Operations
 
-Run from the repository root immediately after `Create` (or once per new operator terminal session) to create local NATS CLI contexts and verify `$SYS` / JetStream quorum before running Day-2 operations or tenant provisioning.
-
-#### Start Port-Forward to `nats-svc`
-```bash
-kubectl port-forward -n nats svc/nats-svc 4222:4222 &
-```
-
-#### Extract Passwords from Kubernetes Secret
-```bash
-export NATS_SYS_PASSWORD=$(kubectl get secret nats-auth-secret -n nats -o jsonpath='{.data.sys-password}' | base64 -d)
-```
-
-```bash
-export NATS_DEFAULT_PLATFORM_PASSWORD=$(kubectl get secret nats-auth-secret -n nats -o jsonpath='{.data.platform-password}' | base64 -d)
-```
-
-```bash
-export NATS_DEFAULT_APP_PASSWORD=$(kubectl get secret nats-auth-secret -n nats -o jsonpath='{.data.app-password}' | base64 -d)
-```
-
-#### Save NATS CLI Contexts
-```bash
-nats context save nats-sys-user-ctx --server="nats://127.0.0.1:4222" --user="sys-user" --password="${NATS_SYS_PASSWORD}"
-```
-
-```bash
-nats context save nats-default-platform-user-ctx --server="nats://127.0.0.1:4222" --user="default-platform-user" --password="${NATS_DEFAULT_PLATFORM_PASSWORD}"
-```
-
-```bash
-nats context save nats-default-app-user-ctx --server="nats://127.0.0.1:4222" --user="default-app-user" --password="${NATS_DEFAULT_APP_PASSWORD}"
-```
-
-#### Validate Cluster Quorum & JetStream
-```bash
-nats --context nats-sys-user-ctx server ls
-```
-Expected: `3` servers (`nats-0`, `nats-1`, `nats-2`) online, version `2.15.x`, JetStream enabled with a healthy meta leader.
-
-```bash
-nats --context nats-sys-user-ctx server report jetstream
-```
-Expected: JetStream enabled on all `3` servers with healthy cluster metadata.
-
-```bash
-./scripts/verify-sys-access.sh
-```
-Expected: All `$SYS` connectivity, quorum, and isolation checks pass.
-
----
-
-## 2. Day-2 Cluster Operations
-
-*(Requires active port-forward and `nats-sys-user-ctx` saved in [1.2 Validation & CLI Context Setup](#12-validation--cli-context-setup).)*
-
-### 2.1 Upgrade (Version Only)
+### 1.1 Upgrade (Version Only)
 
 Upgrades Helm chart or container image versions cleanly without changing configuration values. Kubernetes rolls `nats` pods in reverse ordinal order (`2 -> 1 -> 0`), protected by `PDB maxUnavailable: 1` and `preStop` Lame Duck Mode (`10s + 30s`).
 
@@ -205,7 +72,7 @@ nats --context nats-sys-user-ctx server ls
 
 ---
 
-### 2.2 Update
+### 1.2 Update
 
 Applies configuration updates from `deploy/k8s/`:
 - **Config-only (`nats.conf` accounts, quotas, ACLs)**: `reloader` sidecar sends `SIGHUP` for zero-downtime live reload.
@@ -256,7 +123,7 @@ nats --context nats-sys-user-ctx server ls
 
 ---
 
-### 2.3 Add Node
+### 1.3 Add Node
 
 Scales the cluster up in **odd increments (`3 -> 5 -> 7`)** to preserve Raft quorum. Provision `>= 5` worker nodes (`2 vCPU / 8 GB`) **before** scaling so `podAntiAffinity` can schedule `nats-3` and `nats-4`.
 
@@ -294,11 +161,11 @@ nats --context nats-sys-user-ctx server ls
 Expected: All `5` servers active in the cluster and JetStream meta group.
 
 #### Rollback
-If scale-out fails to schedule or stabilize, **do not** run `helm rollback` blindly if new peers already joined JetStream Raft. Revert using [2.4 Remove Node](#24-remove-node) in sequence (`evacuate` if joined -> revert `replicas: 3` & `expectedServers: 3` + `helm upgrade` -> wait pod delete -> `peer-remove` -> delete `nats-js-nats-4`/`3` PVCs).
+If scale-out fails to schedule or stabilize, **do not** run `helm rollback` blindly if new peers already joined JetStream Raft. Revert using [1.4 Remove Node](#14-remove-node) in sequence (`evacuate` if joined -> revert `replicas: 3` & `expectedServers: 3` + `helm upgrade` -> wait pod delete -> `peer-remove` -> delete `nats-js-nats-4`/`3` PVCs).
 
 ---
 
-### 2.4 Remove Node
+### 1.4 Remove Node
 
 Scales the cluster down in **odd increments (`5 -> 3`, removing `nats-4` and `nats-3`)**. Per official NATS guidance: **evacuate assets while running, shrink the StatefulSet (`stop` servers) first, and only then run `peer-remove` one server at a time**. Never run `peer-remove` against an active server.
 
@@ -363,11 +230,11 @@ nats --context nats-sys-user-ctx server ls
 Expected: `3` active brokers with healthy JetStream quorum.
 
 #### Rollback
-Scale-in is **irreversible** once `peer-remove` and orphaned PVC deletions execute. To restore capacity later, follow [2.3 Add Node](#23-add-node). Before deleting `nats-js-nats-4`/`3`, aborting simply requires reverting `replicas: 5` + `expectedServers: 5` and running `helm upgrade`.
+Scale-in is **irreversible** once `peer-remove` and orphaned PVC deletions execute. To restore capacity later, follow [1.3 Add Node](#13-add-node). Before deleting `nats-js-nats-4`/`3`, aborting simply requires reverting `replicas: 5` + `expectedServers: 5` and running `helm upgrade`.
 
 ---
 
-### 2.5 Delete
+### 1.5 Delete
 
 Decommissions NATS, NACK, Surveyor, and persisted data. Deleting PVCs permanently destroys all JetStream streams.
 
@@ -420,4 +287,4 @@ kubectl get ns nats
 Expected: `Error from server (NotFound): namespaces "nats" not found`.
 
 #### Rollback
-Decommissioning is **permanent** once PVCs and namespace `nats` are deleted. Recovery requires re-running [1.1 Create](#11-create), recreating NACK `Account`/`Stream`/`Consumer` CRDs, and restoring data via `nats stream restore` from pre-delete backups.
+Decommissioning is **permanent** once PVCs and namespace `nats` are deleted. Recovery requires re-running [Day-0 Installation Guide](../installation.md), recreating NACK `Account`/`Stream`/`Consumer` CRDs, and restoring data via `nats stream restore` from pre-delete backups.

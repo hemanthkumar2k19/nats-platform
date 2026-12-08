@@ -1,6 +1,6 @@
 # Server Management
 
-Standard NATS-guided procedures for single-broker lifecycle operations (`nats-<ordinal>`). Ensure [Overview](overview.md) prerequisites and `nats-sys-user-ctx` CLI context ([Validation & CLI Setup](cluster.md#12-validation--cli-context-setup)) are active first.
+Standard NATS-guided procedures for single-broker lifecycle operations (`nats-<ordinal>`). Ensure [Overview](overview.md) prerequisites and `nats-sys-user-ctx` CLI context ([Installation Step 4](../installation.md#step-4-set-up-connectivity--cli-contexts)) are active first.
 
 ## 1. Naming Convention
 
@@ -64,7 +64,7 @@ nats --context nats-sys-user-ctx server report jetstream
 ```
 
 #### Rollback
-Restart is a transient pod operation with no state rollback. If the restarted pod fails to return `Ready` after a recent Helm/config edit, roll back the Helm revision in [Cluster Update](cluster.md#22-update):
+Restart is a transient pod operation with no state rollback. If the restarted pod fails to return `Ready` after a recent Helm/config edit, roll back the Helm revision in [Cluster Update](cluster.md#12-update):
 ```bash
 kubectl describe pod -n nats nats-<ordinal>
 ```

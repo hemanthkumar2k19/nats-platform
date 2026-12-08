@@ -3,9 +3,11 @@
 ## 2026-12-08
 
 ### Added
+- Created dedicated `docs/installation.md` covering the complete Day-0 SRE onboarding journey (repo clone/pull, namespace & Secrets, vendored Helm installs, default NACK CRDs, CLI context setup, ordered `./scripts/verify-*.sh` Smoke + RBAC checks, single-command copy blocks, and inline + full teardown Rollbacks).
 - Added commented dedicated-node-pool `nodeSelector` (`workload: nats`) and `tolerations` (`workload=nats:NoSchedule`) blocks across `deploy/k8s/{nats,nack,nats-surveyor}/dev-values/*.yaml` and documented the Shared EKS placement option in `docs/deployment.md`.
 
 ### Changed
+- Streamlined `docs/operations/overview.md` and `docs/operations/cluster.md` for Day-2 ongoing operations (`Upgrade`, `Update`, `Add Node`, `Remove Node`, `Delete`), linking Day-0 provisioning, default CRDs, CLI setup, and smoke tests to `docs/installation.md`, and updated cross-references across `docs/deployment.md`, `docs/resources.md`, and `docs/operations/`.
 - Reordered `docs/operations/cluster.md` so `1.2 Validation & CLI Context Setup` immediately follows `1.1 Create` before any Day-2 operation (`2.1 Upgrade` through `2.5 Delete`), ensuring `nats-sys-user-ctx` exists in reading order, and updated `cluster.md#*` links across `docs/resources.md` and `docs/operations/`.
 - Standardized all 7 runbooks in `docs/operations/` (`overview.md`, `cluster.md`, `server.md`, `account.md`, `user.md`, `stream.md`, `consumer.md`) with a GitHub repo-first quick journey in `overview.md`, strict single-command copy blocks across every procedure, and inline `Rollback` steps directly under each mutating operation.
 - Fixed `run_denied` / `run_expected_isolation` in `scripts/verify-{platform,app,sys}-access.sh` to detect server-logged `Permissions Violation` / `Authorization Violation` messages before checking exit status, avoiding false negatives when `nats req` or `nats server ping` exit `0` after async permission errors.

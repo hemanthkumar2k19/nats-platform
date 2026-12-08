@@ -1,15 +1,15 @@
 # NATS Operations Overview
 
-Compact Standard Operating Procedures (SOP) for SRE and Platform Engineers managing the 3-node **NATS JetStream (`R=3`)** cluster on Managed Kubernetes (`namespace: nats`).
+Standard Operating Procedures (SOP) for SRE and Platform Engineers operating the 3-node **NATS JetStream (`R=3`)** cluster on Managed Kubernetes (`namespace: nats`).
 
-Every SOP uses **one command per copy block** for clean copy-paste and keeps **inline Rollback steps** directly beside each change so recovery instructions are never scattered.
+- **Day-0 Initial Setup, Default Resources & Smoke Verification**: Use the dedicated [Installation Guide](../installation.md) (`Namespace/Secrets` -> `Helm deploy` -> `Default NACK CRDs` -> `CLI contexts` -> `./scripts/verify-*.sh` -> `Rollbacks`).
+- **Day-2 Ongoing Operations**: Use the SOPs below (`one command per copy block` with inline `Rollback` steps at every change).
 
 ---
 
 ## 1. Prerequisites & Starting Point
 
-### Start From This Repository
-All chart archives (`./deploy/k8s/charts/*.tgz`), Helm values (`deploy/k8s/...`), NACK CRDs (`deploy/k8s/nack/defaults/`), and smoke scripts (`./scripts/*.sh`) must run from the root of this repository on the execution host:
+All chart archives (`./deploy/k8s/charts/*.tgz`), Helm values (`deploy/k8s/...`), NACK CRDs (`deploy/k8s/nack/defaults/`), and smoke scripts (`./scripts/*.sh`) run from the root of this repository on the execution host:
 
 ```bash
 git clone <this-repository-url>
@@ -19,13 +19,11 @@ git clone <this-repository-url>
 cd nats-deploy
 ```
 
-*(If you already have a local clone, sync before starting any change:)*
-
 ```bash
 git pull
 ```
 
-### Execution Host & Cluster Requirements
+### Host & Cluster Requirements
 
 | Requirement | Details |
 | --- | --- |
@@ -47,36 +45,27 @@ git pull
 
 ---
 
-## 3. Quick Operations Story (End-to-End Flow)
-
-Follow this journey when onboarding a cluster and its first workload from scratch:
+## 3. Day-0 vs Day-2 Journey
 
 ```text
-[Step 0] git clone / git pull (enter nats-deploy repo root)
-   |
+[Day-0] docs/installation.md
+   |  Clone repo -> Secrets -> Helm deploy (nats, nack, surveyor) -> Default CRDs -> CLI setup -> ./scripts/verify-*.sh
    v
-[Step 1] Cluster Create (cluster.md) -> deploy nats, nack, surveyor -> ./scripts/verify-sys-access.sh
-   |
-   v
-[Step 2] Account & User (account.md / user.md) -> default-account / custom tenant + Secrets -> ./scripts/verify-platform-access.sh
-   |
-   v
-[Step 3] Stream & Consumer (stream.md / consumer.md) -> apply NACK CRDs + verify -> ./scripts/verify-app-access.sh
-   |
-   v
-[Step 4] Day-2 Maintenance (server.md / cluster.md) -> single-pod Restart, Drain, Replace, Upgrade, Scale
+[Day-2] docs/operations/ (SOPs below)
+   |  Cluster upgrades/scaling -> Server drain/replace -> New tenant Accounts, Users, Streams, Consumers
 ```
 
 ---
 
-## 4. Recommended Operations Order & Readiness Gates
+## 4. Recommended Day-2 Operations Order & Readiness Gates
 
-Follow the table **top-to-bottom when provisioning** (and **reverse order -- `Consumer -> Stream -> User -> Account -> Cluster` -- when decommissioning**). Each layer depends on the quorum, credentials, or parent JetStream state above it; skipping a readiness gate turns simple lower-layer issues into misleading timeouts, `Authorization Violation` errors, or crash-looping NACK controllers.
+Follow the table **top-to-bottom when adding or updating tenant layers** (and **reverse order -- `Consumer -> Stream -> User -> Account -> Cluster` -- when decommissioning**). Skipping a readiness gate turns simple lower-layer issues into cascading timeouts, `Authorization Violation` errors, or crash-looping NACK controllers.
 
-| Order | SOP | Operations | Ensure Before Moving to Next Step |
+| Order | SOP | Day-2 Operations | Ensure Before Moving to Next Step |
 | --- | --- | --- | --- |
-| **1** | [Cluster Management](cluster.md) | `Create`, `Upgrade`, `Update`, `Add Node`, `Remove Node`, `Delete`, `Validation & Contexts` | `3/3` NATS pods `Ready`, NACK running, `nats-auth-secret` created, and `$SYS` / Raft quorum healthy (`./scripts/verify-sys-access.sh`). |
-| **2** | [Server Management](server.md) | `Restart`, `Drain`, `Replace` | Confirm `R=3` quorum before acting (`<= 1` broker down at a time); wait until restarted/replaced pod is `Ready` and JetStream replicas are synced. |
+| **0 (First)** | [Day-0 Installation Guide](../installation.md) | `Initial Install`, `Default CRDs`, `CLI Contexts`, `Smoke + RBAC Verification` | Day-0 completed cleanly and all three `./scripts/verify-*.sh` checks pass. |
+| **1** | [Cluster Management](cluster.md) | `Upgrade`, `Update`, `Add Node`, `Remove Node`, `Delete` | `3/3` NATS pods `Ready`, NACK running, and `$SYS` / Raft quorum healthy (`./scripts/verify-sys-access.sh`). |
+| **2** | [Server Management](server.md) | `Restart`, `Drain`, `Replace` | Confirm `R=3` quorum before acting (`<= 1` broker down at a time); wait until restarted/replaced pod is `Ready` and replicas sync. |
 | **3** | [Account Management](account.md) | `Create`, `Update`, `Delete` | Cluster capacity rule passes (`sum(max_file / 3) <= 178Gi`), account quota is live in `nats-values.yaml`, and NACK `Account` CRD reports `Ready=True`. |
 | **4** | [User Management](user.md) | `Create`, `Update (Permissions & Password)`, `Delete` | Parent Account exists; Secret keys and SBAC ACLs (`Platform User` / `Application User`) are loaded via `SIGHUP`/upgrade (`./scripts/verify-platform-access.sh`). |
 | **5** | [Stream Management](stream.md) | `Create`, `Update`, `Delete` (NACK `Stream` CRDs + maintenance) | Parent `Account` and `Platform User` are ready; Stream fits `max_file`/`max_streams`, NACK `Stream` CRD is ready, and `R=3` replicas are online. |

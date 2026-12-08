@@ -1,0 +1,349 @@
+# Day-0 Installation & Smoke Verification Guide
+
+Step-by-step Day-0 setup guide for SRE Teams to bootstrap the 3-node **NATS JetStream (`R=3`)** cluster, deploy **NACK** + **NATS Surveyor**, apply default JetStream resources, set up CLI contexts, and run end-to-end **Smoke + RBAC** verification via [scripts](../scripts).
+
+Every command is separated into its own single-line copy block, with **inline Rollback** steps placed directly at each stage. For ongoing Day-2 lifecycle tasks (`Upgrade`, `Scaling`, `Server Drain/Replace`, `Accounts`, `Users`, `Streams`, `Consumers`), see [Operations Overview](operations/overview.md).
+
+---
+
+## Day-0 Flow
+
+```text
+[Step 0] Clone / pull repo & verify cluster capacity
+   |
+   v
+[Step 1] Create namespace nats & Kubernetes auth Secrets
+   |
+   v
+[Step 2] Deploy NATS (2.15.3), NACK (0.36.0), and NATS Surveyor (0.20.12)
+   |
+   v
+[Step 3] Apply default NACK CRDs (DEFAULT account -> DEFAULT_STREAM -> default-consumer)
+   |
+   v
+[Step 4] Configure NATS CLI contexts (sys-user, default-platform-user, default-app-user)
+   |
+   v
+[Step 5] Run ordered Smoke + RBAC scripts (verify-sys -> verify-platform -> verify-app)
+```
+
+---
+
+## Step 0: Start From Repo & Verify Prerequisites
+
+All local chart paths (`./deploy/k8s/charts/*.tgz`), Helm values (`deploy/k8s/`), default CRDs (`deploy/k8s/nack/defaults/`), and verification scripts (`./scripts/*.sh`) must run from the root of this repository on the execution host (`kubectl`, `helm v3+`, `nats 0.5.1`, `git`, `curl` installed).
+
+```bash
+git clone <this-repository-url>
+```
+
+```bash
+cd nats-deploy
+```
+
+*(If already cloned, pull latest manifests first:)*
+
+```bash
+git pull
+```
+
+Verify worker nodes (`>= 3` `Ready` nodes, `>= 2 vCPU / 8 GB RAM`) and SSD block `StorageClass` (`gp3` on EKS or `premium-rwo` on GKE):
+
+```bash
+kubectl get nodes -o wide
+```
+
+```bash
+kubectl get storageclass
+```
+
+Optional client dry-run check of the vendored offline Helm charts:
+
+```bash
+helm template nats ./deploy/k8s/charts/nats-2.15.3.tgz -n nats -f deploy/k8s/nats/dev-values/nats-values.yaml | kubectl apply -n nats --dry-run=client -f -
+```
+
+```bash
+helm template nack ./deploy/k8s/charts/nack-0.36.0.tgz -n nats -f deploy/k8s/nack/dev-values/nack-values.yaml | kubectl apply -n nats --dry-run=client -f -
+```
+
+```bash
+helm template nats-surveyor ./deploy/k8s/charts/surveyor-0.20.12.tgz -n nats -f deploy/k8s/nats-surveyor/dev-values/nats-surveyor-values.yaml | kubectl apply -n nats --dry-run=client -f -
+```
+
+---
+
+## Step 1: Create Namespace & Auth Secrets
+
+Create namespace `nats` and populate `nats-auth-secret` (broker + Surveyor passwords), `default-platform-auth` (NACK `Account` CRD), and `default-app-auth` (workload sample secret). See [02-user-secret.yaml.example](../deploy/k8s/nack/defaults/02-user-secret.yaml.example) for declarative reference.
+
+```bash
+kubectl create namespace nats
+```
+
+```bash
+export NATS_SYS_PASSWORD="<set-strong-sys-password>"
+```
+
+```bash
+export NATS_DEFAULT_PLATFORM_PASSWORD="<set-strong-platform-password>"
+```
+
+```bash
+export NATS_DEFAULT_APP_PASSWORD="<set-strong-app-password>"
+```
+
+```bash
+kubectl create secret generic nats-auth-secret -n nats --from-literal=sys-password="${NATS_SYS_PASSWORD}" --from-literal=platform-password="${NATS_DEFAULT_PLATFORM_PASSWORD}" --from-literal=app-password="${NATS_DEFAULT_APP_PASSWORD}"
+```
+
+```bash
+kubectl create secret generic default-platform-auth -n nats --from-literal=user="default-platform-user" --from-literal=password="${NATS_DEFAULT_PLATFORM_PASSWORD}"
+```
+
+```bash
+kubectl create secret generic default-app-auth -n nats --from-literal=user="default-app-user" --from-literal=password="${NATS_DEFAULT_APP_PASSWORD}"
+```
+
+#### Verify
+```bash
+kubectl get secrets -n nats
+```
+Expected: `nats-auth-secret`, `default-platform-auth`, and `default-app-auth` listed.
+
+#### Rollback (Step 1)
+If secret creation fails or passwords need to be regenerated before installing Helm charts:
+```bash
+kubectl delete secret nats-auth-secret default-platform-auth default-app-auth -n nats --ignore-not-found
+```
+
+```bash
+kubectl delete namespace nats --ignore-not-found
+```
+
+---
+
+## Step 2: Deploy NATS, NACK & Surveyor
+
+Install the three vendored `.tgz` Helm charts in order (no external Helm repo access required).
+
+1. Deploy the 3-node NATS JetStream cluster (add `--set config.jetstream.fileStore.pvc.storageClassName=gp3` or `premium-rwo` if default StorageClass is not fast SSD; add `-f deploy/k8s/nats/dev-values/nats-lb-values.yaml` if exposing external L4 `TCP:4222`):
+
+```bash
+helm upgrade --install nats ./deploy/k8s/charts/nats-2.15.3.tgz -n nats -f deploy/k8s/nats/dev-values/nats-values.yaml --wait
+```
+
+2. Deploy the NACK JetStream CRD controller (`--control-loop`, `--sync-interval=15s`):
+
+```bash
+helm upgrade --install nack ./deploy/k8s/charts/nack-0.36.0.tgz -n nats -f deploy/k8s/nack/dev-values/nack-values.yaml --wait
+```
+
+3. Deploy NATS Surveyor Prometheus exporter (`HTTP:7777 /metrics`; apply `deploy/k8s/manifests/nats-surveyor-ingress.yaml` later if external scraping is required):
+
+```bash
+helm upgrade --install nats-surveyor ./deploy/k8s/charts/surveyor-0.20.12.tgz -n nats -f deploy/k8s/nats-surveyor/dev-values/nats-surveyor-values.yaml --wait
+```
+
+#### Verify
+```bash
+kubectl get pods,pvc -n nats -o wide
+```
+Expected: `3` `nats` pods (`2/2`), `1` `nack` pod (`1/1`), `1` `nats-surveyor` pod (`1/1`), and `3` `Bound` `300Gi` PVCs across distinct worker nodes.
+
+#### Rollback (Step 2)
+If initial deployment fails mid-way, uninstall partial Helm releases and remove PVCs/namespace cleanly before retrying:
+```bash
+helm uninstall nats-surveyor nack nats -n nats --ignore-not-found
+```
+
+```bash
+kubectl delete pvc -n nats --all --ignore-not-found
+```
+
+```bash
+kubectl delete namespace nats --ignore-not-found
+```
+
+---
+
+## Step 3: Provision Default Account, Stream & Consumer
+
+Apply the baseline NACK CRDs in dependency order (`Account` -> wait `Ready` -> `Stream` -> `Consumer`) so NACK creates `DEFAULT_STREAM` (`replicas: 3`, `default.*`) and durable pull consumer `default-consumer` (`default.events`).
+
+```bash
+kubectl apply -n nats -f deploy/k8s/nack/defaults/01-account.yaml
+```
+
+```bash
+kubectl wait --for=condition=Ready account/default-account -n nats --timeout=60s
+```
+
+```bash
+kubectl apply -n nats -f deploy/k8s/nack/defaults/03-stream.yaml
+```
+
+```bash
+kubectl wait --for=condition=Ready stream/default-stream -n nats --timeout=60s
+```
+
+```bash
+kubectl apply -n nats -f deploy/k8s/nack/defaults/04-consumer.yaml
+```
+
+```bash
+kubectl wait --for=condition=Ready consumer/default-consumer -n nats --timeout=60s
+```
+
+*(Note: For local/standalone testing without NACK CRDs, `./scripts/enable-app-access.sh provision` creates equivalent `DEFAULT_STREAM` and `default-consumer` resources via `nats` CLI. Never mix both when NACK `--control-loop` is active.)*
+
+#### Verify
+```bash
+kubectl get accounts,streams,consumers -n nats
+```
+Expected: `default-account`, `default-stream`, and `default-consumer` all report `READY=True`.
+
+#### Rollback (Step 3)
+Delete default CRDs in reverse dependency order (`Consumer -> Stream -> Account`):
+```bash
+kubectl delete -n nats -f deploy/k8s/nack/defaults/04-consumer.yaml --ignore-not-found
+```
+
+```bash
+kubectl delete -n nats -f deploy/k8s/nack/defaults/03-stream.yaml --ignore-not-found
+```
+
+```bash
+kubectl delete -n nats -f deploy/k8s/nack/defaults/01-account.yaml --ignore-not-found
+```
+
+---
+
+## Step 4: Set Up Connectivity & CLI Contexts
+
+Forward port `4222` to `svc/nats-svc` in a dedicated terminal so you can monitor tunnel errors (skip `port-forward` on local KIND clusters where `127.0.0.1:4222` is already mapped to `NodePort 30222`):
+
+```bash
+kubectl port-forward -n nats svc/nats-svc 4222:4222
+```
+
+In your main terminal (at repository root), extract passwords from `nats-auth-secret` and save the three standard CLI contexts:
+
+```bash
+export NATS_SYS_PASSWORD=$(kubectl get secret nats-auth-secret -n nats -o jsonpath='{.data.sys-password}' | base64 -d)
+```
+
+```bash
+export NATS_DEFAULT_PLATFORM_PASSWORD=$(kubectl get secret nats-auth-secret -n nats -o jsonpath='{.data.platform-password}' | base64 -d)
+```
+
+```bash
+export NATS_DEFAULT_APP_PASSWORD=$(kubectl get secret nats-auth-secret -n nats -o jsonpath='{.data.app-password}' | base64 -d)
+```
+
+```bash
+nats context save nats-sys-user-ctx --server="nats://127.0.0.1:4222" --user="sys-user" --password="${NATS_SYS_PASSWORD}"
+```
+
+```bash
+nats context save nats-default-platform-user-ctx --server="nats://127.0.0.1:4222" --user="default-platform-user" --password="${NATS_DEFAULT_PLATFORM_PASSWORD}"
+```
+
+```bash
+nats context save nats-default-app-user-ctx --server="nats://127.0.0.1:4222" --user="default-app-user" --password="${NATS_DEFAULT_APP_PASSWORD}"
+```
+
+#### Verify
+```bash
+nats --context nats-sys-user-ctx rtt 1
+```
+Expected: Round-trip response without `EOF` or `Authorization Violation`.
+
+#### Rollback (Step 4)
+Remove local CLI contexts if saved with wrong server URL or credentials:
+```bash
+nats context rm nats-sys-user-ctx -f
+```
+
+```bash
+nats context rm nats-default-platform-user-ctx -f
+```
+
+```bash
+nats context rm nats-default-app-user-ctx -f
+```
+
+---
+
+## Step 5: Run Day-0 Smoke + RBAC Verification Scripts
+
+Run the three ordered verification scripts from the repository root. Each script checks **Tooling/Credentials -> TCP Network -> AuthN (RTT) -> JetStream Readiness -> End-to-End Smoke Test -> RBAC Guardrails** (failing fast on the lowest broken layer):
+
+1. **Cluster & `$SYS` verification (`sys-user`)**:
+
+```bash
+./scripts/verify-sys-access.sh
+```
+Expected: All `$SYS` server ping, cluster list, JetStream/account/connection reports, and `$SYS` tenant-stream isolation checks pass (`Failed=0`).
+
+2. **Platform admin smoke + RBAC (`default-platform-user`)** using an isolated temporary stream (`PLATFORM_VERIFY_STREAM`, cleaned up automatically on exit):
+
+```bash
+./scripts/verify-platform-access.sh
+```
+Expected: Temp stream/consumer create, edit, message get, and denied guardrails (`ACCOUNT.PURGE`, `MSG.DELETE`, `META.>`, `SERVER.>`, `$SYS.>`, `orders.created`) pass (`Failed=0`).
+
+3. **Application least-privilege smoke + RBAC (`default-app-user`)** against `DEFAULT_STREAM` and `default-consumer`:
+
+```bash
+./scripts/verify-app-access.sh
+```
+Expected: Core `default.verify.ping` req/reply, JetStream `default.events` publish, deduplicated publish, pull + ACK, and all `15` denied admin/meta/foreign-subject guardrails pass (`Failed=0`).
+
+*(Optional Prometheus check: forward `svc/nats-surveyor 7777:7777` and confirm `curl -s http://localhost:7777/metrics | grep -E "nats_(up|survey_|stream_)"` returns `nats_up 1` and `nats_survey_surveyed_count 3`.)*
+
+---
+
+## Full Day-0 Teardown (Complete Rollback)
+
+If aborting a Day-0 install completely, remove resources in strict reverse order (`Consumer/Stream/Account CRDs -> Ingress -> Helm Releases -> PVCs/Secrets/Namespace -> CLI Contexts`):
+
+```bash
+kubectl delete -n nats -f deploy/k8s/nack/defaults/04-consumer.yaml --ignore-not-found
+```
+
+```bash
+kubectl delete -n nats -f deploy/k8s/nack/defaults/03-stream.yaml --ignore-not-found
+```
+
+```bash
+kubectl delete -n nats -f deploy/k8s/nack/defaults/01-account.yaml --ignore-not-found
+```
+
+```bash
+kubectl delete -n nats -f deploy/k8s/manifests/nats-surveyor-ingress.yaml --ignore-not-found
+```
+
+```bash
+helm uninstall nats-surveyor nack nats -n nats --ignore-not-found
+```
+
+```bash
+kubectl delete pvc,secret -n nats --all --ignore-not-found
+```
+
+```bash
+kubectl delete namespace nats --ignore-not-found
+```
+
+```bash
+nats context rm nats-sys-user-ctx -f
+```
+
+```bash
+nats context rm nats-default-platform-user-ctx -f
+```
+
+```bash
+nats context rm nats-default-app-user-ctx -f
+```
