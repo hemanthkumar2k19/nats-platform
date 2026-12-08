@@ -1,6 +1,6 @@
 # Account Management
 
-Standard Helm, NACK, and NATS-guided procedures for tenant account lifecycle operations (`Create`, `Update`, `Delete`). Ensure [Overview](overview.md) prerequisites and `nats-sys-user-ctx` CLI context ([Installation Step 4](../installation.md#step-4-set-up-connectivity--cli-contexts)) are active first, and follow [User & Permissions Guide](../platform-guides/user.md) for RBAC rules.
+Standard Helm, NACK, and NATS-guided procedures for tenant account lifecycle operations (`Create`, `Update`, `Delete`). Ensure [Overview](overview.md) prerequisites and `nats-sys-user-ctx` CLI context ([Installation Step 4](../installation.md#step-4-set-up-nlb-endpoint--cli-contexts)) are active first, and follow [User & Permissions Guide](../platform-guides/user.md) for RBAC rules.
 
 > **Mode Note**: This deployment uses static `nats.conf` accounts managed in `deploy/k8s/nats/dev-values/nats-values.yaml` paired with NACK `Account` CRDs (`--control-loop`). Do **not** run `nats account add` (decentralized JWT mode only).
 

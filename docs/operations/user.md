@@ -1,6 +1,6 @@
 # User Management
 
-Standard Helm, Kubernetes Secret, and NATS-guided procedures for user lifecycle operations (`Create`, `Update`, `Delete`) inside existing accounts. Ensure [Overview](overview.md) prerequisites and `nats-sys-user-ctx` CLI context ([Installation Step 4](../installation.md#step-4-set-up-connectivity--cli-contexts)) are active first, and follow [User & Permissions Guide](../platform-guides/user.md) for naming, roles, and SBAC rules.
+Standard Helm, Kubernetes Secret, and NATS-guided procedures for user lifecycle operations (`Create`, `Update`, `Delete`) inside existing accounts. Ensure [Overview](overview.md) prerequisites and `nats-sys-user-ctx` CLI context ([Installation Step 4](../installation.md#step-4-set-up-nlb-endpoint--cli-contexts)) are active first, and follow [User & Permissions Guide](../platform-guides/user.md) for naming, roles, and SBAC rules.
 
 > **Mode Note**: Users are defined statically in `deploy/k8s/nats/dev-values/nats-values.yaml` (`config.merge.accounts.<ACCOUNT>.users`) with passwords injected from `nats-auth-secret` via `container.env`. `sys-user` (`$SYS`) is managed during [Day-0 Installation](../installation.md) and must never be removed.
 

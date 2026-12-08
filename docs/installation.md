@@ -219,15 +219,33 @@ kubectl delete -n nats -f deploy/k8s/nack/defaults/01-account.yaml --ignore-not-
 
 ---
 
-## Step 4: Set Up Connectivity & CLI Contexts
+## Step 4: Set Up NLB Endpoint & CLI Contexts
 
-Forward port `4222` to `svc/nats-svc` in a dedicated terminal so you can monitor tunnel errors (skip `port-forward` on local KIND clusters where `127.0.0.1:4222` is already mapped to `NodePort 30222`):
+In deployments exposed via the internal L4 Network Load Balancer (`-f deploy/k8s/nats/dev-values/nats-lb-values.yaml`), export the NLB IP (or DNS hostname) into `NATS_CLIENT_NLB` (`_` instead of `-` because shell variable names cannot contain hyphens):
 
 ```bash
-kubectl port-forward -n nats svc/nats-svc 4222:4222
+export NATS_CLIENT_NLB="<nlb-ip-or-dns>"
 ```
 
-In your main terminal (at repository root), extract passwords from `nats-auth-secret` and save the three standard CLI contexts:
+*(To read the LoadBalancer IP directly from Kubernetes:)*
+
+```bash
+export NATS_CLIENT_NLB=$(kubectl get svc nats-svc -n nats -o jsonpath='{.status.loadBalancer.ingress[0].ip}')
+```
+
+*(If your cloud NLB provisions a DNS hostname instead of an IP, replace `.ip` with `.hostname`. If running `ClusterIP`-only or local KIND without an NLB, set `export NATS_CLIENT_NLB="127.0.0.1"` and run `kubectl port-forward -n nats svc/nats-svc 4222:4222` on non-KIND clusters.)*
+
+Verify raw TCP reachability to the NLB on port `4222` before configuring clients:
+
+```bash
+nc -zv -w 3 "${NATS_CLIENT_NLB}" 4222
+```
+
+Export `NATS_SERVER` and extract the three user passwords from `nats-auth-secret`, then save all three standard NATS CLI contexts pointing to `"nats://${NATS_CLIENT_NLB}:4222"`:
+
+```bash
+export NATS_SERVER="nats://${NATS_CLIENT_NLB}:4222"
+```
 
 ```bash
 export NATS_SYS_PASSWORD=$(kubectl get secret nats-auth-secret -n nats -o jsonpath='{.data.sys-password}' | base64 -d)
@@ -242,25 +260,25 @@ export NATS_DEFAULT_APP_PASSWORD=$(kubectl get secret nats-auth-secret -n nats -
 ```
 
 ```bash
-nats context save nats-sys-user-ctx --server="nats://127.0.0.1:4222" --user="sys-user" --password="${NATS_SYS_PASSWORD}"
+nats context save nats-sys-user-ctx --server="${NATS_SERVER}" --user="sys-user" --password="${NATS_SYS_PASSWORD}"
 ```
 
 ```bash
-nats context save nats-default-platform-user-ctx --server="nats://127.0.0.1:4222" --user="default-platform-user" --password="${NATS_DEFAULT_PLATFORM_PASSWORD}"
+nats context save nats-default-platform-user-ctx --server="${NATS_SERVER}" --user="default-platform-user" --password="${NATS_DEFAULT_PLATFORM_PASSWORD}"
 ```
 
 ```bash
-nats context save nats-default-app-user-ctx --server="nats://127.0.0.1:4222" --user="default-app-user" --password="${NATS_DEFAULT_APP_PASSWORD}"
+nats context save nats-default-app-user-ctx --server="${NATS_SERVER}" --user="default-app-user" --password="${NATS_DEFAULT_APP_PASSWORD}"
 ```
 
 #### Verify
 ```bash
 nats --context nats-sys-user-ctx rtt 1
 ```
-Expected: Round-trip response without `EOF` or `Authorization Violation`.
+Expected: Round-trip response from `"nats://${NATS_CLIENT_NLB}:4222"` without `EOF` or `Authorization Violation`.
 
 #### Rollback (Step 4)
-Remove local CLI contexts if saved with wrong server URL or credentials:
+Remove local CLI contexts if saved with the wrong NLB endpoint or credentials:
 ```bash
 nats context rm nats-sys-user-ctx -f
 ```
@@ -277,7 +295,7 @@ nats context rm nats-default-app-user-ctx -f
 
 ## Step 5: Run Day-0 Smoke + RBAC Verification Scripts
 
-Run the three ordered verification scripts from the repository root. Each script checks **Tooling/Credentials -> TCP Network -> AuthN (RTT) -> JetStream Readiness -> End-to-End Smoke Test -> RBAC Guardrails** (failing fast on the lowest broken layer):
+With `NATS_CLIENT_NLB` (or `NATS_SERVER`) exported in your shell, run the three ordered verification scripts from the repository root against `"nats://${NATS_CLIENT_NLB}:4222"`. Each script checks **Tooling/Credentials -> TCP Network -> AuthN (RTT) -> JetStream Readiness -> End-to-End Smoke Test -> RBAC Guardrails** (failing fast on the lowest broken layer):
 
 1. **Cluster & `$SYS` verification (`sys-user`)**:
 

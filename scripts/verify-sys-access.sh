@@ -18,7 +18,8 @@
 # ==============================================================================
 set -euo pipefail
 
-SERVER="${NATS_SERVER:-nats://127.0.0.1:4222}"
+DEFAULT_HOST="${NATS_CLIENT_NLB:-127.0.0.1}"
+SERVER="${NATS_SERVER:-nats://${DEFAULT_HOST}:4222}"
 USER_NAME="sys-user"
 SECRET_NAME="${NATS_AUTH_SECRET:-nats-auth-secret}"
 SECRET_NS="${NATS_NAMESPACE:-nats}"

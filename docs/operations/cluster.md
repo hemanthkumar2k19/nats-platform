@@ -3,7 +3,7 @@
 Day-2 Helm and NATS-guided procedures for upgrading, updating, scaling, and decommissioning the 3-node NATS cluster.
 
 - **Day-0 Initial Setup**: For first-time namespace/Secret creation, Helm installation, default NACK resources, CLI context setup (`nats-sys-user-ctx`), and smoke tests, see [Day-0 Installation Guide](../installation.md).
-- **Prerequisites**: Ensure [Overview](overview.md) prerequisites, an active `kubectl port-forward -n nats svc/nats-svc 4222:4222` tunnel (not needed on KIND), and `nats-sys-user-ctx` ([Installation Step 4](../installation.md#step-4-set-up-connectivity--cli-contexts)) are active before running Day-2 commands.
+- **Prerequisites**: Ensure [Overview](overview.md) prerequisites, `NATS_CLIENT_NLB` / connectivity, and `nats-sys-user-ctx` ([Installation Step 4](../installation.md#step-4-set-up-nlb-endpoint--cli-contexts)) are active before running Day-2 commands.
 
 ---
 
