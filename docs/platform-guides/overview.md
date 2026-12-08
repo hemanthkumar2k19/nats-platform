@@ -8,10 +8,10 @@ Master index for SRE and Platform Engineers designing, validating, and governing
 
 | NATS Layer | Design & Validation Guide (`docs/platform-guides/`) | Runtime Operations SOP (`docs/operations/`) | Source Manifests (`deploy/k8s/`) |
 | --- | --- | --- | --- |
-| **Cluster** | [Cluster Standards](cluster.md) | [Cluster Operations](../operations/cluster.md) | `nats/nats-values.yaml`, `nats/nats-lb-values.yaml` |
-| **Server** | [Server Standards](server.md) | [Server Operations](../operations/server.md) | `nats/nats-values.yaml` (`resources`, `GOMEMLIMIT`, `reloader`, `PDB`) |
-| **Account & Subjects** | [Account & Subject Standards](account.md) | [Account Operations](../operations/account.md) | `nats/nats-values.yaml`, `nack/defaults/01-account.yaml` |
-| **User & RBAC** | [User & Permissions Guide](user.md) | [User Operations](../operations/user.md) | `nats/nats-values.yaml`, `nack/defaults/02-user-secret.yaml.example` |
+| **Cluster** | [Cluster Standards](cluster.md) | [Cluster Operations](../operations/cluster.md) | `charts/*.tgz`, `nats/dev-values/nats-values.yaml`, `nats/dev-values/nats-lb-values.yaml`, `manifests/nats-surveyor-ingress.yaml` |
+| **Server** | [Server Standards](server.md) | [Server Operations](../operations/server.md) | `nats/dev-values/nats-values.yaml` (`resources`, `GOMEMLIMIT`, `reloader`, `PDB`) |
+| **Account & Subjects** | [Account & Subject Standards](account.md) | [Account Operations](../operations/account.md) | `nats/dev-values/nats-values.yaml`, `nack/defaults/01-account.yaml` |
+| **User & RBAC** | [User & Permissions Guide](user.md) | [User Operations](../operations/user.md) | `nats/dev-values/nats-values.yaml`, `nack/defaults/02-user-secret.yaml.example` |
 | **Stream** | [Stream Standards](stream.md) | [Stream Operations](../operations/stream.md) | `nack/defaults/03-stream.yaml` |
 | **Consumer** | [Consumer Standards](consumer.md) | [Consumer Operations](../operations/consumer.md) | `nack/defaults/04-consumer.yaml` |
 

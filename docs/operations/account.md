@@ -2,7 +2,7 @@
 
 Standard Helm, NACK, and NATS-guided procedures for tenant account lifecycle operations (`Create`, `Update`, `Delete`). Ensure [Overview](overview.md) prerequisites and `nats-sys-user-ctx` CLI context ([Cluster Validation](cluster.md#2-cluster-validation--cli-context-setup)) are active first, and follow [User & Permissions Guide](../platform-guides/user.md) for RBAC rules.
 
-> **Mode Note**: This deployment uses static `nats.conf` accounts managed in `deploy/k8s/nats/nats-values.yaml` paired with NACK `Account` CRDs (`-crd-connect`). Do **not** run `nats account add` (decentralized JWT mode only).
+> **Mode Note**: This deployment uses static `nats.conf` accounts managed in `deploy/k8s/nats/dev-values/nats-values.yaml` paired with NACK `Account` CRDs (`--control-loop`). Do **not** run `nats account add` (decentralized JWT mode only).
 
 ---
 
@@ -14,9 +14,9 @@ Standard Helm, NACK, and NATS-guided procedures for tenant account lifecycle ope
 | NACK Account CRD (`metadata.name`) | `<account>-account` (lowercase) | `default-account` |
 | Broker Auth Secret | `nats-auth-secret` (all `container.env` keys) | `sys-password`, `platform-password`, `app-password` |
 | NACK / Workload Secrets | `<account>-platform-auth`, `<account>-app-auth` | `default-platform-auth`, `default-app-auth` |
-| JetStream File Quota | `max_file: << <CLUSTER_GB>GB >>` (`R=3` cluster-wide = `3x` per-node) | `180GB` (`60GB`/node inside `140Gi` `fileStore.maxSize`) |
+| JetStream File Quota | `max_file: << <CLUSTER_GB>GB >>` (`R=3` cluster-wide = `3x` per-node) | `180GB` (`60GB`/node inside `210Gi` `fileStore.maxSize`) |
 
-**Cluster Capacity Rule**: Sum of `(account max_file / 3)` across all accounts in `nats-values.yaml` must stay `<= 140Gi` (`config.jetstream.fileStore.maxSize`).
+**Cluster Capacity Rule**: Sum of `(account max_file / 3)` across all accounts in `nats-values.yaml` must stay `<= 178Gi` (`85%` of `210Gi` `config.jetstream.fileStore.maxSize`).
 
 ---
 
@@ -62,7 +62,7 @@ kubectl create secret generic <account>-platform-auth -n nats --from-literal=use
 kubectl create secret generic <account>-app-auth -n nats --from-literal=user="<account>-app-user" --from-literal=password="${NATS_NEW_APP_PASSWORD}"
 ```
 
-#### Step 2: Update `deploy/k8s/nats/nats-values.yaml`
+#### Step 2: Update `deploy/k8s/nats/dev-values/nats-values.yaml`
 Add the two environment variables under `container.env`:
 
 ```yaml
@@ -155,11 +155,11 @@ Add the new account block under `config.merge.accounts` following [User & Permis
 Validate rendered manifests, commit changes, and deploy:
 
 ```bash
-helm template nats nats/nats -n nats --version 2.15.3 -f deploy/k8s/nats/nats-values.yaml | kubectl apply -n nats --dry-run=server -f -
+helm template nats ./deploy/k8s/charts/nats-2.15.3.tgz -n nats -f deploy/k8s/nats/dev-values/nats-values.yaml | kubectl apply -n nats --dry-run=server -f -
 ```
 
 ```bash
-helm upgrade nats nats/nats -n nats --version 2.15.3 -f deploy/k8s/nats/nats-values.yaml --wait
+helm upgrade nats ./deploy/k8s/charts/nats-2.15.3.tgz -n nats -f deploy/k8s/nats/dev-values/nats-values.yaml --wait
 ```
 *(Because adding `container.env` modifies the StatefulSet Pod spec, Kubernetes performs a rolling restart (`2 -> 1 -> 0` with `PDB maxUnavailable: 1` and LDM) so every broker picks up the new environment variables. During rollout, un-restarted pods may log a transient `reloader` warning until they restart; to avoid transient warnings completely, deploy `container.env` first and `config.merge.accounts.<ACCOUNT>` second.)*
 
@@ -209,14 +209,14 @@ nats --context nats-sys-user-ctx server report jetstream
 Expected: Sufficient cluster `fileStore` capacity remains if increasing `max_file`.
 
 #### Update `nats-values.yaml` & Reload Live
-Edit `config.merge.accounts.<ACCOUNT>.jetstream` in `deploy/k8s/nats/nats-values.yaml`, validate, commit, and upgrade:
+Edit `config.merge.accounts.<ACCOUNT>.jetstream` in `deploy/k8s/nats/dev-values/nats-values.yaml`, validate, commit, and upgrade:
 
 ```bash
-helm template nats nats/nats -n nats --version 2.15.3 -f deploy/k8s/nats/nats-values.yaml | kubectl apply -n nats --dry-run=server -f -
+helm template nats ./deploy/k8s/charts/nats-2.15.3.tgz -n nats -f deploy/k8s/nats/dev-values/nats-values.yaml | kubectl apply -n nats --dry-run=server -f -
 ```
 
 ```bash
-helm upgrade nats nats/nats -n nats --version 2.15.3 -f deploy/k8s/nats/nats-values.yaml --wait
+helm upgrade nats ./deploy/k8s/charts/nats-2.15.3.tgz -n nats -f deploy/k8s/nats/dev-values/nats-values.yaml --wait
 ```
 *(Changing only `config.merge` updates `ConfigMap/nats-config`, triggering `reloader` to send `SIGHUP` for zero-downtime live reload without restarting pods.)*
 
@@ -274,14 +274,14 @@ kubectl delete -n nats -f <account>-account.yaml
 ```
 
 #### Step 2: Remove Account & Env Vars from `nats-values.yaml`
-Remove `config.merge.accounts.<ACCOUNT>` and its `NATS_<ACCOUNT_UPPER>_*_PASSWORD` entries from `container.env` in `deploy/k8s/nats/nats-values.yaml`, validate, commit, and apply:
+Remove `config.merge.accounts.<ACCOUNT>` and its `NATS_<ACCOUNT_UPPER>_*_PASSWORD` entries from `container.env` in `deploy/k8s/nats/dev-values/nats-values.yaml`, validate, commit, and apply:
 
 ```bash
-helm template nats nats/nats -n nats --version 2.15.3 -f deploy/k8s/nats/nats-values.yaml | kubectl apply -n nats --dry-run=server -f -
+helm template nats ./deploy/k8s/charts/nats-2.15.3.tgz -n nats -f deploy/k8s/nats/dev-values/nats-values.yaml | kubectl apply -n nats --dry-run=server -f -
 ```
 
 ```bash
-helm upgrade nats nats/nats -n nats --version 2.15.3 -f deploy/k8s/nats/nats-values.yaml --wait
+helm upgrade nats ./deploy/k8s/charts/nats-2.15.3.tgz -n nats -f deploy/k8s/nats/dev-values/nats-values.yaml --wait
 ```
 
 #### Step 3: Clean Up Secrets & Local CLI Contexts

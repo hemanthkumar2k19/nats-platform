@@ -1,6 +1,6 @@
 # NATS + NACK Deployment Architecture
 
-1. Helm Charts (`nats/nats`, `nats/surveyor`, `nats/nack`): https://github.com/nats-io/k8s and https://github.com/nats-io/nack
+1. Helm Charts (`nats`, `nack`, `nats-surveyor` -- vendored offline under `deploy/k8s/charts/*.tgz` from `https://github.com/nats-io/k8s` and `https://github.com/nats-io/nack`)
 2. Repository structure & baseline YAML overview: [README.md](../README.md)
 3. SRE operations runbooks & platform design standards: [Operations Overview](operations/overview.md) and [Platform Guides Overview](platform-guides/overview.md)
 4. Local KIND testing & full YAML validation: [deploy/local/local_setup.md](../deploy/local/local_setup.md)
@@ -53,7 +53,7 @@ flowchart TD
         end
     end
 
-    subgraph Storage["Persistent Storage (3 PVCs, 200Gi cloud default or 2Gi standard on KIND)"]
+    subgraph Storage["Persistent Storage (3 PVCs, 300Gi cloud default or 2Gi standard on KIND)"]
         PVC0["nats-js-nats-0 (/data)"]
         PVC1["nats-js-nats-1 (/data)"]
         PVC2["nats-js-nats-2 (/data)"]
@@ -98,10 +98,10 @@ flowchart TD
 | Kubernetes Object | Resource Name | Purpose | Notes |
 | --- | --- | --- | --- |
 | StatefulSet | nats | Runs 3 NATS broker pods with config reloader sidecars | Replicas 3, max 1 pod per node via podAntiAffinity, LDM preStop 10s + 30s, termination grace 60s, CPU 1000m/3000m, RAM 4Gi/12Gi, GOMEMLIMIT 9600MiB (scaled down on KIND). |
-| Service | nats-svc | Client service entrypoint (plus KIND monitor NodePort) | ClusterIP :4222 by default for Managed K8s (`service.name: "nats-svc"`, `ports.monitor.enabled: false`); optional L4 TCP:4222 LoadBalancer via deploy/k8s/nats/nats-lb-values.yaml; NodePort 4222 to 30222 and 8222 to 30822 via deploy/local/nats-local-values.yaml for KIND. |
+| Service | nats-svc | Client service entrypoint (plus KIND monitor NodePort) | ClusterIP :4222 by default for Managed K8s (`service.name: "nats-svc"`, `ports.monitor.enabled: false`); optional L4 TCP:4222 LoadBalancer via deploy/k8s/nats/dev-values/nats-lb-values.yaml; NodePort 4222 to 30222 and 8222 to 30822 via deploy/local/nats-local-values.yaml for KIND. |
 | Service | nats-headless | Internal pod DNS and cluster peer discovery | ClusterIP None; exposes ports 4222, 8222, and 6222 for routes and Raft; publishes unready pods. |
 | ConfigMap | nats-config | Stores generated static nats.conf | Mounted at /etc/nats-config/nats.conf; defines $SYS and bounded DEFAULT quotas (max_file 180GB, 1536MB on KIND) with 3-tier SBAC users via env var passwords. |
-| PersistentVolumeClaim | nats-js-nats-0, nats-js-nats-1, nats-js-nats-2 | Durable JetStream FileStore WAL and R3 replicas | Provisioned from separate PV quota (separate from 100GiB node OS disk): 200Gi, cluster default or gp3/premium-rwo, maxSize 140Gi; 2Gi standard / 1Gi maxSize on KIND, mounted at /data. |
+| PersistentVolumeClaim | nats-js-nats-0, nats-js-nats-1, nats-js-nats-2 | Durable JetStream FileStore WAL and R3 replicas | Provisioned from separate PV quota (separate from 100GiB node OS disk): 300Gi, cluster default or gp3/premium-rwo, maxSize 210Gi; 2Gi standard / 1Gi maxSize on KIND, mounted at /data. |
 | PodDisruptionBudget | nats | Protects Raft quorum during voluntary node drains | Explicitly enabled (`podDisruptionBudget.enabled: true`, `maxUnavailable 1`); `serviceAccount.enabled: false` (uses namespace default). |
 | Secret | nats-auth-secret | Holds server account passwords (sys-password, platform-password, app-password) | Created out-of-band; injected via container.env into NATS pods and NATS_SURVEYOR_PASSWORD into Surveyor. |
 | Deployment | nack | Reconciles JetStream CRDs into NATS via $JS.API.> | 1 replica (container jsc 0.25.0); runs --control-loop (Account CRD connection hierarchy), --namespace=nats, and --sync-interval=15s; 50m/64Mi -> 200m/128Mi, no pod affinity (shares node headroom). |
@@ -114,12 +114,21 @@ flowchart TD
 | Stream | default-stream | Declarative DEFAULT_STREAM stream (subjects default.*) | File storage, replicas 3, maxBytes 268435456 (256MiB), maxAge 72h, maxMsgs 10000, discard old. |
 | Consumer | default-consumer | Declarative pull consumer on DEFAULT_STREAM (default.events) | Explicit ack, ackWait 30s, maxDeliver 5. |
 | Deployment | nats-surveyor | Optional Prometheus exporter polling 3 NATS brokers | 1 replica (0.9.13); polls $SYS as sys-user for accounts, raftz, and jsz=all on port 7777; 50m/64Mi -> 200m/128Mi, no pod affinity (shares node headroom). |
-| Service | nats-surveyor | Exposes Surveyor /metrics and /healthz endpoints | ClusterIP on port 7777; chart ServiceMonitor and v1beta1 Ingress remain disabled by default. Apply optional deploy/k8s/nats-surveyor/nats-surveyor-ingress.yaml (networking.k8s.io/v1) for external L7 HTTP:7777 scraping. |
+| Service | nats-surveyor | Exposes Surveyor /metrics and /healthz endpoints | ClusterIP on port 7777; chart ServiceMonitor and v1beta1 Ingress remain disabled by default. Apply optional deploy/k8s/manifests/nats-surveyor-ingress.yaml (networking.k8s.io/v1) for external L7 HTTP:7777 scraping. |
 | ServiceAccount | nats-surveyor | Kubernetes identity for the Surveyor pod (requires no K8s API access) | Created by chart default (serviceAccount.create: true) with no Role or ClusterRole attached; disabling it (create: false) falls back to namespace default SA with no functional impact, and automountServiceAccountToken: false can be set to skip token mounting. |
 
 Disabled chart defaults not created in this setup: nats-box Deployment, nats-box-contexts Secret, and promExporter sidecar in nats/nats; jetstream advisory ConfigMap and ServiceMonitor in nats/surveyor.
 
 ServiceAccount behavior across charts: nats/nats creates no ServiceAccount (pods run on namespace default SA); nats/nack creates ServiceAccount jetstream-controller with namespace Role/RoleBinding because NACK watches CRDs and Secrets via the Kubernetes API; nats/surveyor creates ServiceAccount nats-surveyor without any Role because it only talks to NATS over TCP 4222.
+
+---
+
+## Pod Placement Strategy
+
+| Workload | Placement Rule | How It Is Configured | When 1 Worker Node Fails |
+| --- | --- | --- | --- |
+| NATS Brokers (nats-0, nats-1, nats-2) | 1 NATS pod per worker node across 3 nodes/AZs | Hard podAntiAffinity on hostname in nats-values.yaml; uncomment nodeSelector and tolerations (workload=nats) when using a dedicated 3-AZ EKS node group. | At most 1 broker drops; remaining 2 keep JetStream R=3 quorum. |
+| Helpers (nack, nats-surveyor) | Schedule on separate Shared EKS nodes (away from NATS brokers) | Keep nodeSelector and tolerations commented in nack-values.yaml and nats-surveyor-values.yaml so helpers run on general worker nodes. (Stateless Deployments auto-reschedule if a node fails.) | NACK reconciliation and Surveyor metrics stay up and alert during any NATS node outage. |
 
 ---
 
@@ -131,8 +140,8 @@ All three Helm releases (`nats`, `nack`, `nats-surveyor`) run inside namespace `
 
 | Component Name | Type | Listener Port / Proto | Target Kubernetes Service | Config / Manifest Reference | Purpose |
 | --- | --- | --- | --- | --- | --- |
-| `nats-client-nlb` | Internal L4 Load Balancer (NLB / ILB) | `TCP:4222` | `Service/nats-svc` (`ClusterIP:4222`) -> `nats` pods | `deploy/k8s/nats/nats-lb-values.yaml` (or SRE target binding to `ClusterIP`) | Exposes NATS client pub/sub & JetStream API (`8222` kept internal). |
-| `nats-surveyor-alb` | Internal L7 Load Balancer (ALB / HTTP Ingress) | `TCP:7777` (HTTP) | `Service/nats-surveyor` (`ClusterIP:7777`) -> `nats-surveyor` pod | `deploy/k8s/nats-surveyor/nats-surveyor-ingress.yaml` | Exposes Prometheus `/metrics` scrape endpoint (ALB health check on `/healthz`). |
+| `nats-client-nlb` | Internal L4 Load Balancer (NLB / ILB) | `TCP:4222` | `Service/nats-svc` (`ClusterIP:4222`) -> `nats` pods | `deploy/k8s/nats/dev-values/nats-lb-values.yaml` (or SRE target binding to `ClusterIP`) | Exposes NATS client pub/sub & JetStream API (`8222` kept internal). |
+| `nats-surveyor-alb` | Internal L7 Load Balancer (ALB / HTTP Ingress) | `TCP:7777` (HTTP) | `Service/nats-surveyor` (`ClusterIP:7777`) -> `nats-surveyor` pod | `deploy/k8s/manifests/nats-surveyor-ingress.yaml` | Exposes Prometheus `/metrics` scrape endpoint (ALB health check on `/healthz`). |
 
 ### Network Policies & Traffic Matrix
 

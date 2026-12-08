@@ -5,7 +5,7 @@ Standard NACK and NATS-guided procedures for durable JetStream consumer lifecycl
 > **Policy Rules**:
 > - **Durable NACK Pull Consumers Only**: Ephemeral and SDK `OrderedConsumer` patterns are blocked by Application User SBAC (`$JS.API.CONSUMER.CREATE.>` denied in [User & Permissions Guide](../platform-guides/user.md)). Always provision durable pull consumers via `Consumer` CRDs (`jetstream.nats.io/v1beta2`) using [deploy/k8s/nack/defaults/04-consumer.yaml](../../deploy/k8s/nack/defaults/04-consumer.yaml) as the baseline template.
 > - **NACK Control Loop**: Because NACK runs with `--control-loop` (`--sync-interval=15s`), never create/edit permanent consumers with `nats consumer add/edit`.
-> - **Application ACL Sync**: Creating a new consumer requires matching pull/ACK permissions (`$JS.API.CONSUMER.MSG.NEXT.<STREAM>.<CONSUMER>`, `$JS.ACK.<STREAM>.<CONSUMER>.>`, `$JS.API.CONSUMER.INFO.<STREAM>.<CONSUMER>`) in `deploy/k8s/nats/nats-values.yaml` for the consuming `<app-user>` ([User Update](user.md#option-a-update-permissions-allow--deny-acls----zero-downtime-sighup)).
+> - **Application ACL Sync**: Creating a new consumer requires matching pull/ACK permissions (`$JS.API.CONSUMER.MSG.NEXT.<STREAM>.<CONSUMER>`, `$JS.ACK.<STREAM>.<CONSUMER>.>`, `$JS.API.CONSUMER.INFO.<STREAM>.<CONSUMER>`) in `deploy/k8s/nats/dev-values/nats-values.yaml` for the consuming `<app-user>` ([User Update](user.md#option-a-update-permissions-allow--deny-acls----zero-downtime-sighup)).
 
 ---
 
@@ -42,7 +42,7 @@ nats --context nats-<account>-platform-user-ctx account info
 ```
 Expected: Current `Consumers` count is below `Max Consumers` (e.g., `50` in `DEFAULT`).
 
-Verify that `<app-user>` SBAC permissions in `deploy/k8s/nats/nats-values.yaml` include `$JS.API.CONSUMER.MSG.NEXT.<STREAM_NAME>.<CONSUMER_NAME>`, `$JS.ACK.<STREAM_NAME>.<CONSUMER_NAME>.>`, and `$JS.API.CONSUMER.INFO.<STREAM_NAME>.<CONSUMER_NAME>` (update ACLs via [User Update](user.md#option-a-update-permissions-allow--deny-acls----zero-downtime-sighup) if adding a new consumer).
+Verify that `<app-user>` SBAC permissions in `deploy/k8s/nats/dev-values/nats-values.yaml` include `$JS.API.CONSUMER.MSG.NEXT.<STREAM_NAME>.<CONSUMER_NAME>`, `$JS.ACK.<STREAM_NAME>.<CONSUMER_NAME>.>`, and `$JS.API.CONSUMER.INFO.<STREAM_NAME>.<CONSUMER_NAME>` (update ACLs via [User Update](user.md#option-a-update-permissions-allow--deny-acls----zero-downtime-sighup) if adding a new consumer).
 
 #### Step 1: Create Consumer Manifest
 Copy [deploy/k8s/nack/defaults/04-consumer.yaml](../../deploy/k8s/nack/defaults/04-consumer.yaml) and configure `metadata.name`, `metadata.namespace: nats`, `spec.streamName`, `spec.durableName`, `spec.account`, `deliverPolicy`, `filterSubject` (or `filterSubjects`), `ackPolicy: explicit`, `ackWait`, and `maxDeliver`.
@@ -72,7 +72,7 @@ nats --context nats-<account>-platform-user-ctx consumer info <STREAM_NAME> <CON
 Expected: Durable pull consumer active with matching `Filter Subject`, `Ack Policy: Explicit`, `Ack Wait`, and `Max Deliver`.
 
 ```bash
-nats --context nats-<app-user>-ctx consumer info <STREAM_NAME> <CONSUMER_NAME>
+nats --context nats-<app-username>-ctx consumer info <STREAM_NAME> <CONSUMER_NAME>
 ```
 Expected: Application User can read consumer info without `Permissions Violation` (confirming SBAC ACL alignment).
 

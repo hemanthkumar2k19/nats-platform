@@ -14,10 +14,10 @@ All operations run from a dedicated **operator / automation host** with:
 | **Kubernetes Admin Access** | `kubectl` and `helm` authenticated with cluster-admin (`master`) permissions on the target cluster. |
 | **GitHub Repository Access** | Local clone of this repository with pull/push access for GitOps value changes. |
 | **NATS CLI Installed** | `nats` CLI installed on the execution host (`0.5.1` tested). |
-| **Artifact Access** | Access to your single internal Helm repository and container registry mirror. |
+| **Artifact Access** | Local vendored Helm chart archives inside `deploy/k8s/charts/` (no external Helm repo needed) + container registry mirror for pinned images. |
 
 ### Cluster Requirements
-- Kubernetes `>= v1.22` with `>= 3` worker nodes (`4 vCPU / 16 GB RAM`, SSD block `StorageClass` such as `gp3` or `premium-rwo`, and storage capacity `>= 600Gi`).
+- Kubernetes `>= v1.22` with `>= 3` worker nodes (`4 vCPU / 16 GB RAM`, SSD block `StorageClass` such as `gp3` or `premium-rwo`, and storage capacity `>= 900Gi`).
 
 ---
 
@@ -26,7 +26,7 @@ All operations run from a dedicated **operator / automation host** with:
 | Tool | Required Version | Purpose |
 | --- | --- | --- |
 | `kubectl` | Matching cluster minor (`+/- 1`) | Pod/PVC/CRD inspection, port-forwarding, node cordoning/draining |
-| `helm` | `v3+` | Chart install, version upgrades, and config updates (`nats`, `nack`, `nats-surveyor`) |
+| `helm` | `v3+` | Chart install, version upgrades, and config updates using vendored `.tgz` charts in `deploy/k8s/charts/` |
 | `nats` CLI | `0.5.1` | Cluster quorum checks, meta leader step-downs, peer removal, stream/consumer checks |
 | `git` | Any modern v2+ | Pull latest manifests and track `deploy/k8s/` changes in GitHub |
 | `curl` | Any | Verify Surveyor `/metrics` and `/healthz` endpoints during validation |

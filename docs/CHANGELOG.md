@@ -1,5 +1,21 @@
 # Changelog
 
+## 2026-12-08
+
+### Added
+- Added commented dedicated-node-pool `nodeSelector` (`workload: nats`) and `tolerations` (`workload=nats:NoSchedule`) blocks across `deploy/k8s/{nats,nack,nats-surveyor}/dev-values/*.yaml` and documented the Shared EKS placement option in `docs/deployment.md`.
+
+### Changed
+- Converted the node placement note in `docs/deployment.md` into a compact `Pod Placement Strategy` section detailing 1-per-node broker `podAntiAffinity` / `workload=nats:NoSchedule` isolation and keeping `nack`/`nats-surveyor` helper pods on separate Shared EKS nodes for outage resilience.
+- Reordered and decluttered `docs/resources.md` (Section 1.1 Assumptions -> Section 1.2 Outputs & Rounded Size with `2 vCPU / 8 GB` node justification -> Section 2 AWS EKS Infrastructure Proposal at the end, removing dense inline code formatting).
+- Updated `docs/resources.md` with two structured tables (`Table 1` `infra_calc.html` inputs at `3.0x` peak burst; `Table 2` `infra_calc.html` outputs + recommended rounded `3 x m6i.large` `2 vCPU / 8 GB` + `3 x 300Gi gp3` machine size) and explicit Dev environment / Shared EKS DaemonSet guidance.
+- Simplified Section 2 of `docs/resources.md` into a plain-English, single-table capacity summary for quick review.
+- Scaled baseline JetStream storage to **`300Gi` PVC x 3 (`900Gi` cluster)** and `fileStore.maxSize: 210Gi` (`~178Gi`/node allocatable @ `85%`, keeping `DEFAULT.max_file: << 180GB >>`) for Conservative Approach A (`300` JS/s `100%` JetStream, `2.5 KiB` avg -> `5 KiB` max payload, `72h`, `R=3`), simplified `docs/resources.md` into an AWS Shared EKS / cloud-agnostic single-table estimation with a dedicated EKS Node Group proposal, and updated `deploy/k8s/nats/dev-values/nats-values.yaml`, `README.md`, `docs/deployment.md`, `docs/operations/`, and `docs/platform-guides/`.
+- Aligned `docs/operations/account.md` (`--control-loop` mode note and `<= 119Gi` / `85%` cluster capacity guardrail matching `docs/platform-guides/account.md`) and `docs/operations/consumer.md` (`nats-<app-username>-ctx` context naming) during final `docs/operations/` audit.
+- Packaged vendored upstream Helm charts into sealed `.tgz` archives under `deploy/k8s/charts/` (`nats-2.15.3.tgz`, `nack-0.36.0.tgz`, `surveyor-0.20.12.tgz`), removed untarred upstream directories/files from `deploy/k8s/{nats,nack,nats-surveyor}/`, and updated `README.md`, `deploy/local/`, and `docs/` commands to install directly from `./deploy/k8s/charts/*.tgz`.
+- Reorganized `deploy/k8s/` into self-contained per-component Helm chart directories (`deploy/k8s/{nats,nack,nats-surveyor}/` with `dev-values/` subfolders for environment overrides) and moved `nats-surveyor-ingress.yaml` to the platform-agnostic `deploy/k8s/manifests/` folder.
+- Updated `README.md`, `deploy/local/`, `docs/operations/`, `docs/platform-guides/`, `docs/deployment.md`, and `docs/resources.md` to reference local chart paths (`./deploy/k8s/{nats,nack,nats-surveyor}`) and `dev-values/` without requiring external Helm repo access.
+
 ## 2026-12-06
 
 ### Added

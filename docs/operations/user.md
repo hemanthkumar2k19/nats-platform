@@ -2,7 +2,7 @@
 
 Standard Helm, Kubernetes Secret, and NATS-guided procedures for user lifecycle operations (`Create`, `Update`, `Delete`) inside existing accounts. Ensure [Overview](overview.md) prerequisites and `nats-sys-user-ctx` CLI context ([Cluster Validation](cluster.md#2-cluster-validation--cli-context-setup)) are active first, and follow [User & Permissions Guide](../platform-guides/user.md) for naming, roles, and SBAC rules.
 
-> **Mode Note**: Users are defined statically in `deploy/k8s/nats/nats-values.yaml` (`config.merge.accounts.<ACCOUNT>.users`) with passwords injected from `nats-auth-secret` via `container.env`. `sys-user` (`$SYS`) is managed during [Cluster Create](cluster.md#11-create) and must never be removed.
+> **Mode Note**: Users are defined statically in `deploy/k8s/nats/dev-values/nats-values.yaml` (`config.merge.accounts.<ACCOUNT>.users`) with passwords injected from `nats-auth-secret` via `container.env`. `sys-user` (`$SYS`) is managed during [Cluster Create](cluster.md#11-create) and must never be removed.
 
 ---
 
@@ -59,7 +59,7 @@ kubectl create secret generic <role-auth-secret> -n nats --from-literal=user="<u
 ```
 *(Use `<account>-platform-auth` for a Platform User, or `<account>-app-auth` / `<service>-app-auth` for an Application User per naming convention.)*
 
-#### Step 2: Update `deploy/k8s/nats/nats-values.yaml` & Deploy
+#### Step 2: Update `deploy/k8s/nats/dev-values/nats-values.yaml` & Deploy
 Add the password environment variable under `container.env`:
 
 ```yaml
@@ -117,11 +117,11 @@ Add the user definition under `config.merge.accounts.<ACCOUNT>.users` using the 
 Validate rendered manifests, commit changes, and deploy:
 
 ```bash
-helm template nats nats/nats -n nats --version 2.15.3 -f deploy/k8s/nats/nats-values.yaml | kubectl apply -n nats --dry-run=server -f -
+helm template nats ./deploy/k8s/charts/nats-2.15.3.tgz -n nats -f deploy/k8s/nats/dev-values/nats-values.yaml | kubectl apply -n nats --dry-run=server -f -
 ```
 
 ```bash
-helm upgrade nats nats/nats -n nats --version 2.15.3 -f deploy/k8s/nats/nats-values.yaml --wait
+helm upgrade nats ./deploy/k8s/charts/nats-2.15.3.tgz -n nats -f deploy/k8s/nats/dev-values/nats-values.yaml --wait
 ```
 *(Adding `container.env` rolls `nats` pods `2 -> 1 -> 0` with `PDB maxUnavailable: 1` and LDM so every pod injects `$NATS_<USER_UPPER>_PASSWORD`. To avoid transient `reloader` `SIGHUP` warnings on un-restarted pods during rollout, deploy `container.env` first and `config.merge` second.)*
 
@@ -156,13 +156,13 @@ Covers two separate procedures depending on whether you are updating **SBAC subj
 #### Option A: Update Permissions (`allow` / `deny` ACLs -- Zero-Downtime `SIGHUP`)
 Use when adding approved business topics, binding a new SRE-provisioned `<STREAM>` / `<CONSUMER>`, or tightening `deny` rules.
 
-1. Edit `permissions` under `config.merge.accounts.<ACCOUNT>.users` in `deploy/k8s/nats/nats-values.yaml`.
+1. Edit `permissions` under `config.merge.accounts.<ACCOUNT>.users` in `deploy/k8s/nats/dev-values/nats-values.yaml`.
 2. Validate and deploy:
    ```bash
-   helm template nats nats/nats -n nats --version 2.15.3 -f deploy/k8s/nats/nats-values.yaml | kubectl apply -n nats --dry-run=server -f -
+   helm template nats ./deploy/k8s/charts/nats-2.15.3.tgz -n nats -f deploy/k8s/nats/dev-values/nats-values.yaml | kubectl apply -n nats --dry-run=server -f -
    ```
    ```bash
-   helm upgrade nats nats/nats -n nats --version 2.15.3 -f deploy/k8s/nats/nats-values.yaml --wait
+   helm upgrade nats ./deploy/k8s/charts/nats-2.15.3.tgz -n nats -f deploy/k8s/nats/dev-values/nats-values.yaml --wait
    ```
    *(Because `container.env` did not change, `reloader` sends `SIGHUP` to reload `nats.conf` with zero pod restarts.)*
 3. Verify reload logs and ACLs:
@@ -223,7 +223,7 @@ Use when adding approved business topics, binding a new SRE-provisioned `<STREAM
 
 ### 2.3 Delete
 
-Revokes a user `<username>` from `deploy/k8s/nats/nats-values.yaml`, Kubernetes Secrets, and operator CLI contexts. Never delete `sys-user` (used by Surveyor and SRE cluster ops) or an active `<account>-platform-user` still bound to a NACK `Account` CRD.
+Revokes a user `<username>` from `deploy/k8s/nats/dev-values/nats-values.yaml`, Kubernetes Secrets, and operator CLI contexts. Never delete `sys-user` (used by Surveyor and SRE cluster ops) or an active `<account>-platform-user` still bound to a NACK `Account` CRD.
 
 #### Pre-Check
 ```bash
@@ -231,15 +231,15 @@ nats --context nats-sys-user-ctx server report connections
 ```
 Expected: Confirm no active application pods or NACK controllers still hold open connections as `<username>`.
 
-#### Step 1: Remove User & Env Var from `deploy/k8s/nats/nats-values.yaml`
+#### Step 1: Remove User & Env Var from `deploy/k8s/nats/dev-values/nats-values.yaml`
 Remove the `<username>` block under `config.merge.accounts.<ACCOUNT>.users` and its `NATS_<USER_UPPER>_PASSWORD` entry under `container.env`, validate, commit, and deploy:
 
 ```bash
-helm template nats nats/nats -n nats --version 2.15.3 -f deploy/k8s/nats/nats-values.yaml | kubectl apply -n nats --dry-run=server -f -
+helm template nats ./deploy/k8s/charts/nats-2.15.3.tgz -n nats -f deploy/k8s/nats/dev-values/nats-values.yaml | kubectl apply -n nats --dry-run=server -f -
 ```
 
 ```bash
-helm upgrade nats nats/nats -n nats --version 2.15.3 -f deploy/k8s/nats/nats-values.yaml --wait
+helm upgrade nats ./deploy/k8s/charts/nats-2.15.3.tgz -n nats -f deploy/k8s/nats/dev-values/nats-values.yaml --wait
 ```
 
 #### Step 2: Clean Up Secrets & CLI Context

@@ -38,15 +38,12 @@ kubectl get storageclass
 
 ## 2. Validate Helm Templates (Dry-Run)
 
-Render and client-validate all three charts with the local KIND overlay before installing:
+Render and client-validate all three local charts with the local KIND overlay before installing (no external Helm repo access required):
 
 ```bash
-helm repo add nats https://nats-io.github.io/k8s/helm/charts/
-helm repo update
-
-helm template nats nats/nats -n nats --version 2.15.3 -f deploy/k8s/nats/nats-values.yaml -f deploy/local/nats-local-values.yaml | kubectl apply -n nats --dry-run=client -f -
-helm template nack nats/nack -n nats --version 0.36.0 -f deploy/k8s/nack/nack-values.yaml | kubectl apply -n nats --dry-run=client -f -
-helm template nats-surveyor nats/surveyor -n nats --version 0.20.12 -f deploy/k8s/nats-surveyor/nats-surveyor-values.yaml | kubectl apply -n nats --dry-run=client -f -
+helm template nats ./deploy/k8s/charts/nats-2.15.3.tgz -n nats -f deploy/k8s/nats/dev-values/nats-values.yaml -f deploy/local/nats-local-values.yaml | kubectl apply -n nats --dry-run=client -f -
+helm template nack ./deploy/k8s/charts/nack-0.36.0.tgz -n nats -f deploy/k8s/nack/dev-values/nack-values.yaml | kubectl apply -n nats --dry-run=client -f -
+helm template nats-surveyor ./deploy/k8s/charts/surveyor-0.20.12.tgz -n nats -f deploy/k8s/nats-surveyor/dev-values/nats-surveyor-values.yaml | kubectl apply -n nats --dry-run=client -f -
 ```
 
 ---
@@ -85,10 +82,9 @@ kubectl create secret generic default-app-auth \
 
 ### 4.1 Deploy 3-Node NATS Cluster (`nats-local-values.yaml`)
 ```bash
-helm upgrade --install nats nats/nats \
+helm upgrade --install nats ./deploy/k8s/charts/nats-2.15.3.tgz \
   -n nats \
-  --version 2.15.3 \
-  -f deploy/k8s/nats/nats-values.yaml \
+  -f deploy/k8s/nats/dev-values/nats-values.yaml \
   -f deploy/local/nats-local-values.yaml \
   --wait
 
@@ -98,10 +94,9 @@ Expected: `3` `nats` pods (`2/2`) scheduled on `3` distinct worker nodes with `3
 
 ### 4.2 Deploy NACK Controller & Default CRDs
 ```bash
-helm upgrade --install nack nats/nack \
+helm upgrade --install nack ./deploy/k8s/charts/nack-0.36.0.tgz \
   -n nats \
-  --version 0.36.0 \
-  -f deploy/k8s/nack/nack-values.yaml \
+  -f deploy/k8s/nack/dev-values/nack-values.yaml \
   --wait
 
 kubectl apply -n nats -f deploy/k8s/nack/defaults/01-account.yaml
@@ -115,10 +110,9 @@ kubectl get accounts,streams,consumers -n nats
 
 ### 4.3 Deploy NATS Surveyor (Optional)
 ```bash
-helm upgrade --install nats-surveyor nats/surveyor \
+helm upgrade --install nats-surveyor ./deploy/k8s/charts/surveyor-0.20.12.tgz \
   -n nats \
-  --version 0.20.12 \
-  -f deploy/k8s/nats-surveyor/nats-surveyor-values.yaml \
+  -f deploy/k8s/nats-surveyor/dev-values/nats-surveyor-values.yaml \
   --wait
 ```
 

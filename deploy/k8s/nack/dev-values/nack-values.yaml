@@ -101,8 +101,14 @@ namespaceOverride: "nats"
 # No pod affinity/anti-affinity: lightweight helper pod schedules freely into
 # the ~1 vCPU / ~4 GB node headroom left beside 1-per-node NATS pods.
 # affinity: {}
-# nodeSelector: {}
-# tolerations: []
+# Optional Dedicated Node Pool placement (uncomment to co-locate in the NATS node group headroom):
+# nodeSelector:
+#   workload: nats
+# tolerations:
+#   - key: "workload"
+#     operator: "Equal"
+#     value: "nats"
+#     effect: "NoSchedule"
 resources:
   requests:
     cpu: 50m

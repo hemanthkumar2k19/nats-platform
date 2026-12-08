@@ -1,6 +1,6 @@
 # NATS Account & Subject Hierarchy Platform Standards
 
-SRE and Platform Team design standards and pre-change validation rules for NATS accounts, JetStream capacity budgeting, NACK `Account` CRDs, and subject naming ([nats-values.yaml](../../deploy/k8s/nats/nats-values.yaml), [01-account.yaml](../../deploy/k8s/nack/defaults/01-account.yaml)). For runtime lifecycle steps, see [Account Operations](../operations/account.md).
+SRE and Platform Team design standards and pre-change validation rules for NATS accounts, JetStream capacity budgeting, NACK `Account` CRDs, and subject naming ([nats-values.yaml](../../deploy/k8s/nats/dev-values/nats-values.yaml), [01-account.yaml](../../deploy/k8s/nack/defaults/01-account.yaml)). For runtime lifecycle steps, see [Account Operations](../operations/account.md).
 
 ---
 
@@ -21,17 +21,17 @@ SRE and Platform Team design standards and pre-change validation rules for NATS 
 Every tenant account **must** declare explicit JetStream bounds in `nats-values.yaml` (`never -1 / unlimited`):
 
 ```text
-Per-Node Block PVC (separate PV quota): 200Gi
-  |-- fileStore.maxSize: 140Gi (70% of PVC; 30% cushion for Raft WAL, snapshots, compaction)
-  |-- 3-Node Cluster Capacity: 3 x 140Gi = 420Gi
-        |-- Account DEFAULT max_file: 180GB (= 60GB/node @ R3, ~40% of node capacity)
-              |-- Default DEFAULT_STREAM (maxBytes: 256MiB portable; up to 20GiB -> 60GiB @ R3 in Dev)
+Per-Node Block PVC (separate PV quota): 300Gi
+  |-- fileStore.maxSize: 210Gi (70% of PVC; 30% cushion for Raft WAL, snapshots, compaction)
+  |-- 3-Node Cluster Capacity: 3 x 210Gi = 630Gi (up to ~540GB / ~178Gi/node allocatable @ 85%)
+        |-- Account DEFAULT max_file: 180GB (= 60GB/node @ R3, baseline quota)
+              |-- Default DEFAULT_STREAM (maxBytes: 256MiB portable; sized inside account max_file)
 ```
 
 | Quota Field | Phase 1 Default (`DEFAULT`) | Platform Validation Rule | Rationale |
 | --- | --- | --- | --- |
 | `max_memory` | `0` | Must stay `0` unless explicit memory-stream exception is approved. | Forces durable JetStream streams onto PVC disk instead of broker Go heap. |
-| `max_file` | `<< 180GB >>` (`60GB`/node @ `R=3`) | **`sum(all accounts max_file / 3) <= fileStore.maxSize * 0.85`** (`~119Gi` allocatable across `140Gi`/node). | Prevents overcommitting physical PVC capacity across `R=3` replicas. |
+| `max_file` | `<< 180GB >>` (`60GB`/node @ `R=3`) | **`sum(all accounts max_file / 3) <= fileStore.maxSize * 0.85`** (`~178Gi` allocatable across `210Gi`/node). | Prevents overcommitting physical PVC capacity across `R=3` replicas. |
 | `max_streams` | `10` | Size per tenant tier (Phase 1 tiers: Small `5`, Default `10`, Medium `25`). | Caps open file descriptors (`~2` FDs/stream) and Raft stream metadata. |
 | `max_consumers` | `50` | Keep **`total max_consumers * 10.4 MB <= 75% GOMEMLIMIT`**; stay well below NATS `2.15` safety default of `1,000`/stream. | Bounds Meta/Stream Leader RAM overhead and prevents consumer sprawl. |
 

@@ -44,33 +44,28 @@ kubectl create secret generic default-platform-auth -n nats --from-literal=user=
 kubectl create secret generic default-app-auth -n nats --from-literal=user="default-app-user" --from-literal=password="${NATS_DEFAULT_APP_PASSWORD}"
 ```
 
-#### Update Helm Repo Index
+#### Deploy NATS Cluster (`2.15.3` Local Chart)
 ```bash
-helm repo update
+helm upgrade --install nats ./deploy/k8s/charts/nats-2.15.3.tgz -n nats -f deploy/k8s/nats/dev-values/nats-values.yaml --wait
+```
+*(Release naming, cluster name `"nats"`, and namespace `"nats"` are pinned in the Helm values files. Pass `--set config.jetstream.fileStore.pvc.storageClassName=gp3` or `premium-rwo` if the cluster default StorageClass is not fast SSD. Add `-f deploy/k8s/nats/dev-values/nats-lb-values.yaml` if exposing external L4 client ingress.)*
+
+#### Deploy NACK Controller (`0.36.0` Local Chart)
+```bash
+helm upgrade --install nack ./deploy/k8s/charts/nack-0.36.0.tgz -n nats -f deploy/k8s/nack/dev-values/nack-values.yaml --wait
 ```
 
-#### Deploy NATS Cluster (`2.15.3`)
+#### Deploy NATS Surveyor (`0.20.12` Local Chart)
 ```bash
-helm upgrade --install nats nats/nats -n nats --version 2.15.3 -f deploy/k8s/nats/nats-values.yaml --wait
+helm upgrade --install nats-surveyor ./deploy/k8s/charts/surveyor-0.20.12.tgz -n nats -f deploy/k8s/nats-surveyor/dev-values/nats-surveyor-values.yaml --wait
 ```
-*(Release naming, cluster name `"nats"`, and namespace `"nats"` are pinned in the Helm values files. Pass `--set config.jetstream.fileStore.pvc.storageClassName=gp3` or `premium-rwo` if the cluster default StorageClass is not fast SSD. Add `-f deploy/k8s/nats/nats-lb-values.yaml` if exposing external L4 client ingress.)*
-
-#### Deploy NACK Controller (`0.36.0`)
-```bash
-helm upgrade --install nack nats/nack -n nats --version 0.36.0 -f deploy/k8s/nack/nack-values.yaml --wait
-```
-
-#### Deploy NATS Surveyor (`0.20.12`)
-```bash
-helm upgrade --install nats-surveyor nats/surveyor -n nats --version 0.20.12 -f deploy/k8s/nats-surveyor/nats-surveyor-values.yaml --wait
-```
-*(Apply `kubectl apply -n nats -f deploy/k8s/nats-surveyor/nats-surveyor-ingress.yaml` after filling platform annotations if external ALB metrics scraping is required.)*
+*(Apply `kubectl apply -n nats -f deploy/k8s/manifests/nats-surveyor-ingress.yaml` after filling platform annotations if external ALB metrics scraping is required.)*
 
 #### Verify
 ```bash
 kubectl get pods,pvc -n nats -o wide
 ```
-Expected: `3` `nats` pods (`2/2`), `1` `nack` pod (`1/1`), `1` `nats-surveyor` pod (`1/1`), and `3` `Bound` `200Gi` PVCs across distinct worker nodes. Complete CLI checks in [Section 2](#2-cluster-validation--cli-context-setup).
+Expected: `3` `nats` pods (`2/2`), `1` `nack` pod (`1/1`), `1` `nats-surveyor` pod (`1/1`), and `3` `Bound` `300Gi` PVCs across distinct worker nodes. Complete CLI checks in [Section 2](#2-cluster-validation--cli-context-setup).
 
 ---
 
@@ -89,9 +84,11 @@ nats --context nats-sys-user-ctx server ls
 ```
 Expected: All `3` brokers (`nats-0`, `nats-1`, `nats-2`) online with an active JetStream meta leader.
 
-#### Refresh Repo & Step Down Meta Leader
+#### Sync Vendored Chart `.tgz` & Step Down Meta Leader
+Ensure the updated `.tgz` chart archive (`nats-<NEW_VERSION>.tgz`, `nack-<NEW_VERSION>.tgz`, or `surveyor-<NEW_VERSION>.tgz`) is committed under `deploy/k8s/charts/` and synced via Git:
+
 ```bash
-helm repo update
+git pull
 ```
 
 ```bash
@@ -100,9 +97,9 @@ nats --context nats-sys-user-ctx server cluster step-down
 
 #### Upgrade NATS Release
 ```bash
-helm upgrade nats nats/nats -n nats --version <NEW_NATS_CHART_VERSION> -f deploy/k8s/nats/nats-values.yaml --wait
+helm upgrade nats ./deploy/k8s/charts/nats-<NEW_VERSION>.tgz -n nats -f deploy/k8s/nats/dev-values/nats-values.yaml --wait
 ```
-*(Add `-f deploy/k8s/nats/nats-lb-values.yaml` if the L4 LB overlay is active. Repeat with the target `--version` and `-f` values file for `nack` or `nats-surveyor` if upgrading them. Never use `--reuse-values`.)*
+*(Add `-f deploy/k8s/nats/dev-values/nats-lb-values.yaml` if the L4 LB overlay is active. Repeat with `./deploy/k8s/charts/nack-<NEW_VERSION>.tgz` or `./deploy/k8s/charts/surveyor-<NEW_VERSION>.tgz` and their `dev-values/*.yaml` files if upgrading them. Never use `--reuse-values`.)*
 
 #### Verify
 ```bash
@@ -131,13 +128,13 @@ git pull
 Expected: Local repository clean and synced with target Git branch.
 
 ```bash
-helm template nats nats/nats -n nats --version 2.15.3 -f deploy/k8s/nats/nats-values.yaml | kubectl apply -n nats --dry-run=server -f -
+helm template nats ./deploy/k8s/charts/nats-2.15.3.tgz -n nats -f deploy/k8s/nats/dev-values/nats-values.yaml | kubectl apply -n nats --dry-run=server -f -
 ```
 Expected: No YAML syntax or API validation errors on ConfigMap, Service, or PDB.
 
 #### Apply Config / Resource Update
 ```bash
-helm upgrade nats nats/nats -n nats --version 2.15.3 -f deploy/k8s/nats/nats-values.yaml --wait
+helm upgrade nats ./deploy/k8s/charts/nats-2.15.3.tgz -n nats -f deploy/k8s/nats/dev-values/nats-values.yaml --wait
 ```
 *(For PVC resize only, first run `kubectl patch pvc nats-js-nats-{0,1,2} -n nats -p '{"spec":{"resources":{"requests":{"storage":"<NEW_SIZE>"}}}}'` on an expandable StorageClass, then `kubectl delete sts nats -n nats --cascade=orphan`, then run the `helm upgrade` command above.)*
 
@@ -162,7 +159,7 @@ Scales the cluster up in **odd increments (`3 -> 5 -> 7`)** to preserve Raft quo
 ```bash
 kubectl get nodes -o wide
 ```
-Expected: At least `5` `Ready` worker nodes available with `200Gi` PV capacity each.
+Expected: At least `5` `Ready` worker nodes available with `300Gi` PV capacity each.
 
 ```bash
 nats --context nats-sys-user-ctx server ls
@@ -170,14 +167,14 @@ nats --context nats-sys-user-ctx server ls
 Expected: Existing `3` brokers online and healthy.
 
 #### Update Values & Scale Cluster (`3 -> 5`)
-Update `config.cluster.replicas: 5` in `deploy/k8s/nats/nats-values.yaml` and `config.expectedServers: 5` in `deploy/k8s/nats-surveyor/nats-surveyor-values.yaml`, commit to GitHub, then apply:
+Update `config.cluster.replicas: 5` in `deploy/k8s/nats/dev-values/nats-values.yaml` and `config.expectedServers: 5` in `deploy/k8s/nats-surveyor/dev-values/nats-surveyor-values.yaml`, commit to GitHub, then apply:
 
 ```bash
-helm upgrade nats nats/nats -n nats --version 2.15.3 -f deploy/k8s/nats/nats-values.yaml --wait
+helm upgrade nats ./deploy/k8s/charts/nats-2.15.3.tgz -n nats -f deploy/k8s/nats/dev-values/nats-values.yaml --wait
 ```
 
 ```bash
-helm upgrade nats-surveyor nats/surveyor -n nats --version 0.20.12 -f deploy/k8s/nats-surveyor/nats-surveyor-values.yaml --wait
+helm upgrade nats-surveyor ./deploy/k8s/charts/surveyor-0.20.12.tgz -n nats -f deploy/k8s/nats-surveyor/dev-values/nats-surveyor-values.yaml --wait
 ```
 
 #### Verify
@@ -218,14 +215,14 @@ nats --context nats-sys-user-ctx server cluster evacuate nats-3
 ```
 
 #### Shrink StatefulSet (`5 -> 3`) & Wait for Pod Termination
-Update `config.cluster.replicas: 3` in `deploy/k8s/nats/nats-values.yaml` and `config.expectedServers: 3` in `deploy/k8s/nats-surveyor/nats-surveyor-values.yaml`, commit to GitHub, then apply:
+Update `config.cluster.replicas: 3` in `deploy/k8s/nats/dev-values/nats-values.yaml` and `config.expectedServers: 3` in `deploy/k8s/nats-surveyor/dev-values/nats-surveyor-values.yaml`, commit to GitHub, then apply:
 
 ```bash
-helm upgrade nats nats/nats -n nats --version 2.15.3 -f deploy/k8s/nats/nats-values.yaml --wait
+helm upgrade nats ./deploy/k8s/charts/nats-2.15.3.tgz -n nats -f deploy/k8s/nats/dev-values/nats-values.yaml --wait
 ```
 
 ```bash
-helm upgrade nats-surveyor nats/surveyor -n nats --version 0.20.12 -f deploy/k8s/nats-surveyor/nats-surveyor-values.yaml --wait
+helm upgrade nats-surveyor ./deploy/k8s/charts/surveyor-0.20.12.tgz -n nats -f deploy/k8s/nats-surveyor/dev-values/nats-surveyor-values.yaml --wait
 ```
 
 ```bash
@@ -275,7 +272,7 @@ kubectl delete accounts,streams,consumers -n nats --all --ignore-not-found
 ```
 
 ```bash
-kubectl delete -n nats -f deploy/k8s/nats-surveyor/nats-surveyor-ingress.yaml --ignore-not-found
+kubectl delete -n nats -f deploy/k8s/manifests/nats-surveyor-ingress.yaml --ignore-not-found
 ```
 
 #### Uninstall Helm Releases

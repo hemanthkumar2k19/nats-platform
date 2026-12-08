@@ -1,6 +1,6 @@
 # NATS Cluster Platform Standards
 
-SRE and Platform Team design standards and pre-change validation rules governing the Kubernetes NATS cluster topology, networking, and NATS `2.15` Raft cluster behavior ([nats-values.yaml](../../deploy/k8s/nats/nats-values.yaml)). For runtime execution, see [Cluster Operations](../operations/cluster.md).
+SRE and Platform Team design standards and pre-change validation rules governing the Kubernetes NATS cluster topology, networking, and NATS `2.15` Raft cluster behavior ([nats-values.yaml](../../deploy/k8s/nats/dev-values/nats-values.yaml)). For runtime execution, see [Cluster Operations](../operations/cluster.md).
 
 ---
 
@@ -34,9 +34,10 @@ Anyone designing or modifying cluster manifests must verify every invariant belo
 ## 3. Guidelines & Guardrails (NATS 2.15 Alignment)
 
 - **NATS `2.15` Desired-State Meta Reconciliation**: NATS `2.15` continuously reconciles cluster stream/consumer placements toward desired state, resuming safely across pod restarts or transient partitions without brittle manual state repair. Operations still follow ordered Raft hygiene (`step-down` -> `evacuate` -> StatefulSet shrink -> `peer-remove` on stopped servers only).
-- **Scale Before Upgrading Topology**: Provision new worker nodes (`4 vCPU / 16 GB`, `200Gi` PV quota) **before** raising `config.cluster.replicas`, and keep scaling changes paired with `nats-surveyor-values.yaml` (`expectedServers`).
+- **Scale Before Upgrading Topology**: Provision new worker nodes (`4 vCPU / 16 GB`, `300Gi` PV quota) **before** raising `config.cluster.replicas`, and keep scaling changes paired with `nats-surveyor-values.yaml` (`expectedServers`).
 - **Network Boundary Policy**: Keep Gateway (`7222`) and Leafnode (`7422`) disabled in Phase 1; cross-cluster federation is out of scope.
 - **No Unreviewed Public LoadBalancers**: Never apply `nats-lb-values.yaml` or `nats-surveyor-ingress.yaml` in cloud clusters with empty `annotations: {}`; SRE must supply internal-only cloud LB/Ingress annotations.
+- **Vendored Chart Integrity**: Keep upstream charts sealed as `.tgz` archives inside `deploy/k8s/charts/` (`nats-2.15.3.tgz`, `nack-0.36.0.tgz`, `surveyor-0.20.12.tgz`); keep all environment customizations inside `dev-values/` and platform-agnostic manifests inside `deploy/k8s/manifests/`.
 
 ---
 

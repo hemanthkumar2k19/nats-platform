@@ -4,7 +4,7 @@
 # Keep Service/nats-surveyor as ClusterIP when scraping happens inside the cluster.
 #
 # Note: Fill in ingressClassName and your platform's internal annotations before applying:
-#   kubectl apply -n nats -f deploy/k8s/nats-surveyor/nats-surveyor-ingress.yaml
+#   kubectl apply -n nats -f deploy/k8s/manifests/nats-surveyor-ingress.yaml
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:

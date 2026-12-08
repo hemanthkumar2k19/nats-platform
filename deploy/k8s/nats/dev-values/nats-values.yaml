@@ -58,7 +58,7 @@ config:
       pvc:
         enabled: true
         # Provisioned from a separate Kubernetes storage/PV quota (not the 100GiB node OS disk).
-        size: 200Gi
+        size: 300Gi
         # Leave empty to use the Managed K8s cluster default StorageClass, or set:
         #   storageClassName: "gp3"         # EKS Dev
         #   storageClassName: "premium-rwo" # GKE Dev
@@ -66,7 +66,7 @@ config:
         # merge: {}
         # patch: []
         # name:
-      maxSize: 140Gi
+      maxSize: 210Gi
     # memoryStore:
     #   enabled: false
     #   maxSize: 512Mi
@@ -129,7 +129,7 @@ config:
             password: << $NATS_SYS_PASSWORD >>
       DEFAULT:
         # Bounded per-account JetStream quota (accounts for R=3 replication across 3 nodes).
-        # 180GB cluster-wide = 60GB per node inside 140Gi fileStore.maxSize.
+        # 180GB cluster-wide = 60GB per node inside 210Gi fileStore.maxSize.
         # Wrap size units in << ... >> so Helm renders them unquoted in nats.conf.
         jetstream:
           max_memory: 0
@@ -288,7 +288,7 @@ service:
       enabled: false
   # Defaults to ClusterIP for Managed K8s Dev.
   # To expose TCP:4222 via an internal cloud LoadBalancer, layer
-  # deploy/k8s/nats/nats-lb-values.yaml or configure merge.spec below:
+  # deploy/k8s/nats/dev-values/nats-lb-values.yaml or configure merge.spec below:
   # merge:
   #   spec:
   #     type: LoadBalancer
@@ -307,6 +307,14 @@ podTemplate:
   # topologySpreadConstraints: {}
   merge:
     spec:
+      # Optional Dedicated Node Pool placement (uncomment if nodes are tainted/labeled for NATS):
+      # nodeSelector:
+      #   workload: nats
+      # tolerations:
+      #   - key: "workload"
+      #     operator: "Equal"
+      #     value: "nats"
+      #     effect: "NoSchedule"
       # Enforce strict 1-pod-per-node scheduling across 3 Kubernetes worker nodes.
       # Scoped to component: nats so helper pods do not block NATS server pods.
       affinity:

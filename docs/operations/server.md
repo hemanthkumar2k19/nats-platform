@@ -95,7 +95,7 @@ Standard NATS-guided procedures for single-broker lifecycle operations (`nats-<o
      ```bash
      nats --context nats-sys-user-ctx server cluster peer-remove nats-<ordinal>
      ```
-  3. Wait for the `StatefulSet` to recreate `nats-<ordinal>`, bind a fresh `200Gi` PVC, and catch up via Raft:
+  3. Wait for the `StatefulSet` to recreate `nats-<ordinal>`, bind a fresh `300Gi` PVC, and catch up via Raft:
      ```bash
      kubectl wait --for=condition=Ready pod/nats-<ordinal> -n nats --timeout=180s
      ```

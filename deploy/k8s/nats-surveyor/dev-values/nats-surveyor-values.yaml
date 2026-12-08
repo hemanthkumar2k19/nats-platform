@@ -56,7 +56,7 @@ service:
 #   metricRelabelings: []
 
 # Keep disabled: chart 0.20.12 renders deprecated networking.k8s.io/v1beta1 (fails on K8s 1.22+).
-# For external HTTP:7777 scraping, use deploy/k8s/nats-surveyor/nats-surveyor-ingress.yaml (v1) instead.
+# For external HTTP:7777 scraping on Kubernetes 1.22+, use deploy/k8s/manifests/nats-surveyor-ingress.yaml (v1) instead.
 # ingress:
 #   enabled: false
 #   annotations: {}
@@ -87,8 +87,14 @@ resources:
 #   targetCPUUtilizationPercentage: 80
 #   targetMemoryUtilizationPercentage: 80
 
-# nodeSelector: {}
-# tolerations: []
+# Optional Dedicated Node Pool placement (uncomment to co-locate in the NATS node group headroom):
+# nodeSelector:
+#   workload: nats
+# tolerations:
+#   - key: "workload"
+#     operator: "Equal"
+#     value: "nats"
+#     effect: "NoSchedule"
 # affinity: {}
 
 config:
@@ -98,7 +104,7 @@ config:
   # Polling timeout
   timeout: 3s
 
-  # Must match config.cluster.replicas in deploy/k8s/nats/nats-values.yaml
+  # Must match config.cluster.replicas in deploy/k8s/nats/dev-values/nats-values.yaml
   expectedServers: 3
 
   # Enable per-account ($SYS, DEFAULT) metrics and detailed byte/message counters

@@ -1,10 +1,10 @@
 # Optional platform-agnostic LoadBalancer override for NATS Client Ingress (TCP:4222).
-# Keep deploy/k8s/nats/nats-values.yaml at ClusterIP when all clients run inside
+# Keep deploy/k8s/nats/dev-values/nats-values.yaml at ClusterIP when all clients run inside
 # the same Kubernetes cluster. Layer this file only when external/VPC clients
 # must reach NATS on port 4222:
-#   helm upgrade --install nats nats/nats -n nats --version 2.15.3 \
-#     -f deploy/k8s/nats/nats-values.yaml \
-#     -f deploy/k8s/nats/nats-lb-values.yaml --wait
+#   helm upgrade --install nats ./deploy/k8s/charts/nats-2.15.3.tgz -n nats \
+#     -f deploy/k8s/nats/dev-values/nats-values.yaml \
+#     -f deploy/k8s/nats/dev-values/nats-lb-values.yaml --wait
 
 service:
   merge:

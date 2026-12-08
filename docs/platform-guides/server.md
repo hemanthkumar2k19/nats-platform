@@ -1,6 +1,6 @@
 # NATS Server Platform Standards
 
-SRE and Platform Team design standards and pre-change validation rules for NATS broker pods, runtime limits, storage ratios, and graceful shutdown behavior ([nats-values.yaml](../../deploy/k8s/nats/nats-values.yaml)). For runtime pod operations, see [Server Operations](../operations/server.md).
+SRE and Platform Team design standards and pre-change validation rules for NATS broker pods, runtime limits, storage ratios, and graceful shutdown behavior ([nats-values.yaml](../../deploy/k8s/nats/dev-values/nats-values.yaml)). For runtime pod operations, see [Server Operations](../operations/server.md).
 
 ---
 
@@ -27,13 +27,13 @@ Verify every resource ratio and lifecycle invariant below before modifying `nats
 | **NATS RAM (Req / Limit)** | `4Gi` / `12Gi` | `25%` req / `75%` limit of node RAM (sized for worst-case Stream/Meta Leader). | Leaders hold dedup tables and read caches consuming multiples of follower RAM. |
 | **`GOMEMLIMIT`** | `"9600MiB"` | **`75% - 80%` of container `limits.memory`**. | Triggers Go GC inside container cgroup before Linux `OOMKill` (`Exit 137`). |
 | **Helper Sidecar / Pods** | `reloader`: `10m/32Mi` -> `50m/64Mi`; `nack` & `surveyor`: `50m/64Mi` -> `200m/128Mi` | Bounded requests and limits on every container. | Ensures `LimitRange` compliance and predictable node headroom. |
-| **JetStream PVC** | `200Gi` dedicated RWO SSD (`gp3` / `premium-rwo`) | Separate from node OS disk; **never use `ReadWriteMany` (NFS/EFS)**. | POSIX network filesystems break JetStream fsync latency and Raft safety. |
-| **`fileStore.maxSize`** | `140Gi` / pod | **`<= 70%` of `fileStore.pvc.size`**. | Reserves `30%` disk headroom for Raft WAL, snapshots, and compaction (`ENOSPC` protection). |
+| **JetStream PVC** | `300Gi` dedicated RWO SSD (`gp3` / `premium-rwo`) | Separate from node OS disk; **never use `ReadWriteMany` (NFS/EFS)**. | POSIX network filesystems break JetStream fsync latency and Raft safety. |
+| **`fileStore.maxSize`** | `210Gi` / pod | **`<= 70%` of `fileStore.pvc.size`**. | Reserves `30%` disk headroom for Raft WAL, snapshots, and compaction (`ENOSPC` protection). |
 | **Lame Duck Shutdown** | `lameDuckGracePeriod: 10s`, `lameDuckDuration: 30s`, `terminationGracePeriodSeconds: 60` | **`terminationGracePeriodSeconds >= grace + duration + 20s`**. | Guarantees clean client drain before `SIGKILL` during rolling upgrades or node drain. |
 | **Protocol Defaults** | `max_payload: 1MB`, `max_pending: 64MB`, `max_connections: 64K`, `write_deadline: 10s`, `ping_interval: 2m` | Keep `max_pending >= 10x` peak payload; cap `max_connections`/`max_subscriptions` in shared Prod; set worker `LimitNOFILE=800000` for high-FD Prod nodes. | Drops slow consumers before broker heap stalls and protects OS file descriptors. |
 
 - **Worst-Case Single-Node Co-location (`nats` + `reloader` + `nack` + `surveyor` [+ future `otel-collector` `100m/250m`, `128Mi/256Mi`])**: `~1.11 - 1.21 vCPU` / `~4.15 - 4.28 Gi` requests (`<=` node `Allocatable`), `~3.45 - 3.70 vCPU` / `~12.31 - 12.56 Gi` limits (leaves `~3.4 - 3.7 GB` + OS CPU headroom).
-- **`200 GiB`/Node `@ 72h` Throughput Ceiling**: Supports up to **`~270` avg JS/s** (`~1,350` pk, `<= 5.4 MB/s` write BW; Light Dev `50` avg JS/s uses `39.7 GB`/node); free host RAM serves reads via Linux OS Page Cache.
+- **`300 GiB`/Node `@ 72h` Throughput Ceiling**: Supports **`300` avg JS/s** (`2.5 KiB` avg / `5 KiB` max, `1,500` peak writes/s, `7.46 MB/s` peak write BW); free host RAM serves reads via Linux OS Page Cache.
 
 ---
 
