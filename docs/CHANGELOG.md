@@ -6,6 +6,7 @@
 - Added commented dedicated-node-pool `nodeSelector` (`workload: nats`) and `tolerations` (`workload=nats:NoSchedule`) blocks across `deploy/k8s/{nats,nack,nats-surveyor}/dev-values/*.yaml` and documented the Shared EKS placement option in `docs/deployment.md`.
 
 ### Changed
+- Reordered `docs/operations/cluster.md` so `1.2 Validation & CLI Context Setup` immediately follows `1.1 Create` before any Day-2 operation (`2.1 Upgrade` through `2.5 Delete`), ensuring `nats-sys-user-ctx` exists in reading order, and updated `cluster.md#*` links across `docs/resources.md` and `docs/operations/`.
 - Standardized all 7 runbooks in `docs/operations/` (`overview.md`, `cluster.md`, `server.md`, `account.md`, `user.md`, `stream.md`, `consumer.md`) with a GitHub repo-first quick journey in `overview.md`, strict single-command copy blocks across every procedure, and inline `Rollback` steps directly under each mutating operation.
 - Fixed `run_denied` / `run_expected_isolation` in `scripts/verify-{platform,app,sys}-access.sh` to detect server-logged `Permissions Violation` / `Authorization Violation` messages before checking exit status, avoiding false negatives when `nats req` or `nats server ping` exit `0` after async permission errors.
 - Updated `docs/operations/overview.md` Section 3 into an ordered `Recommended Operations Order & Readiness Gates` table explaining why top-down provisioning / reverse decommissioning order is required and what each gate validates before moving to the next SOP.

@@ -1,10 +1,10 @@
 # Cluster Management
 
-Standard Helm and NATS-guided procedures for lifecycle operations across the 3-node NATS cluster. Ensure [Overview](overview.md) prerequisites are met and see [Cluster Validation](#2-cluster-validation--cli-context-setup) for `nats-sys-user-ctx` CLI setup.
+Standard Helm and NATS-guided procedures for initial provisioning (`1.1 Create` -> `1.2 CLI Setup & Validation`) and Day-2 cluster operations (`2.1` to `2.5`). Ensure [Overview](overview.md) prerequisites are met first.
 
 ---
 
-## 1. Cluster Operations
+## 1. Initial Provisioning & CLI Setup
 
 ### 1.1 Create
 
@@ -71,7 +71,7 @@ helm upgrade --install nats-surveyor ./deploy/k8s/charts/surveyor-0.20.12.tgz -n
 ```bash
 kubectl get pods,pvc -n nats -o wide
 ```
-Expected: `3` `nats` pods (`2/2`), `1` `nack` pod (`1/1`), `1` `nats-surveyor` pod (`1/1`), and `3` `Bound` `300Gi` PVCs across distinct worker nodes. Complete CLI checks in [Section 2](#2-cluster-validation--cli-context-setup).
+Expected: `3` `nats` pods (`2/2`), `1` `nack` pod (`1/1`), `1` `nats-surveyor` pod (`1/1`), and `3` `Bound` `300Gi` PVCs across distinct worker nodes. Proceed immediately to [1.2 Validation & CLI Context Setup](#12-validation--cli-context-setup).
 
 #### Rollback
 If initial provisioning fails mid-way, remove partial Helm releases and the namespace cleanly before retrying:
@@ -85,7 +85,64 @@ kubectl delete namespace nats --ignore-not-found
 
 ---
 
-### 1.2 Upgrade (Version Only)
+### 1.2 Validation & CLI Context Setup
+
+Run from the repository root immediately after `Create` (or once per new operator terminal session) to create local NATS CLI contexts and verify `$SYS` / JetStream quorum before running Day-2 operations or tenant provisioning.
+
+#### Start Port-Forward to `nats-svc`
+```bash
+kubectl port-forward -n nats svc/nats-svc 4222:4222 &
+```
+
+#### Extract Passwords from Kubernetes Secret
+```bash
+export NATS_SYS_PASSWORD=$(kubectl get secret nats-auth-secret -n nats -o jsonpath='{.data.sys-password}' | base64 -d)
+```
+
+```bash
+export NATS_DEFAULT_PLATFORM_PASSWORD=$(kubectl get secret nats-auth-secret -n nats -o jsonpath='{.data.platform-password}' | base64 -d)
+```
+
+```bash
+export NATS_DEFAULT_APP_PASSWORD=$(kubectl get secret nats-auth-secret -n nats -o jsonpath='{.data.app-password}' | base64 -d)
+```
+
+#### Save NATS CLI Contexts
+```bash
+nats context save nats-sys-user-ctx --server="nats://127.0.0.1:4222" --user="sys-user" --password="${NATS_SYS_PASSWORD}"
+```
+
+```bash
+nats context save nats-default-platform-user-ctx --server="nats://127.0.0.1:4222" --user="default-platform-user" --password="${NATS_DEFAULT_PLATFORM_PASSWORD}"
+```
+
+```bash
+nats context save nats-default-app-user-ctx --server="nats://127.0.0.1:4222" --user="default-app-user" --password="${NATS_DEFAULT_APP_PASSWORD}"
+```
+
+#### Validate Cluster Quorum & JetStream
+```bash
+nats --context nats-sys-user-ctx server ls
+```
+Expected: `3` servers (`nats-0`, `nats-1`, `nats-2`) online, version `2.15.x`, JetStream enabled with a healthy meta leader.
+
+```bash
+nats --context nats-sys-user-ctx server report jetstream
+```
+Expected: JetStream enabled on all `3` servers with healthy cluster metadata.
+
+```bash
+./scripts/verify-sys-access.sh
+```
+Expected: All `$SYS` connectivity, quorum, and isolation checks pass.
+
+---
+
+## 2. Day-2 Cluster Operations
+
+*(Requires active port-forward and `nats-sys-user-ctx` saved in [1.2 Validation & CLI Context Setup](#12-validation--cli-context-setup).)*
+
+### 2.1 Upgrade (Version Only)
 
 Upgrades Helm chart or container image versions cleanly without changing configuration values. Kubernetes rolls `nats` pods in reverse ordinal order (`2 -> 1 -> 0`), protected by `PDB maxUnavailable: 1` and `preStop` Lame Duck Mode (`10s + 30s`).
 
@@ -148,7 +205,7 @@ nats --context nats-sys-user-ctx server ls
 
 ---
 
-### 1.3 Update
+### 2.2 Update
 
 Applies configuration updates from `deploy/k8s/`:
 - **Config-only (`nats.conf` accounts, quotas, ACLs)**: `reloader` sidecar sends `SIGHUP` for zero-downtime live reload.
@@ -199,7 +256,7 @@ nats --context nats-sys-user-ctx server ls
 
 ---
 
-### 1.4 Add Node
+### 2.3 Add Node
 
 Scales the cluster up in **odd increments (`3 -> 5 -> 7`)** to preserve Raft quorum. Provision `>= 5` worker nodes (`2 vCPU / 8 GB`) **before** scaling so `podAntiAffinity` can schedule `nats-3` and `nats-4`.
 
@@ -237,11 +294,11 @@ nats --context nats-sys-user-ctx server ls
 Expected: All `5` servers active in the cluster and JetStream meta group.
 
 #### Rollback
-If scale-out fails to schedule or stabilize, **do not** run `helm rollback` blindly if new peers already joined JetStream Raft. Revert using [1.5 Remove Node](#15-remove-node) in sequence (`evacuate` if joined -> revert `replicas: 3` & `expectedServers: 3` + `helm upgrade` -> wait pod delete -> `peer-remove` -> delete `nats-js-nats-4`/`3` PVCs).
+If scale-out fails to schedule or stabilize, **do not** run `helm rollback` blindly if new peers already joined JetStream Raft. Revert using [2.4 Remove Node](#24-remove-node) in sequence (`evacuate` if joined -> revert `replicas: 3` & `expectedServers: 3` + `helm upgrade` -> wait pod delete -> `peer-remove` -> delete `nats-js-nats-4`/`3` PVCs).
 
 ---
 
-### 1.5 Remove Node
+### 2.4 Remove Node
 
 Scales the cluster down in **odd increments (`5 -> 3`, removing `nats-4` and `nats-3`)**. Per official NATS guidance: **evacuate assets while running, shrink the StatefulSet (`stop` servers) first, and only then run `peer-remove` one server at a time**. Never run `peer-remove` against an active server.
 
@@ -306,11 +363,11 @@ nats --context nats-sys-user-ctx server ls
 Expected: `3` active brokers with healthy JetStream quorum.
 
 #### Rollback
-Scale-in is **irreversible** once `peer-remove` and orphaned PVC deletions execute. To restore capacity later, follow [1.4 Add Node](#14-add-node). Before deleting `nats-js-nats-4`/`3`, aborting simply requires reverting `replicas: 5` + `expectedServers: 5` and running `helm upgrade`.
+Scale-in is **irreversible** once `peer-remove` and orphaned PVC deletions execute. To restore capacity later, follow [2.3 Add Node](#23-add-node). Before deleting `nats-js-nats-4`/`3`, aborting simply requires reverting `replicas: 5` + `expectedServers: 5` and running `helm upgrade`.
 
 ---
 
-### 1.6 Delete
+### 2.5 Delete
 
 Decommissions NATS, NACK, Surveyor, and persisted data. Deleting PVCs permanently destroys all JetStream streams.
 
@@ -364,51 +421,3 @@ Expected: `Error from server (NotFound): namespaces "nats" not found`.
 
 #### Rollback
 Decommissioning is **permanent** once PVCs and namespace `nats` are deleted. Recovery requires re-running [1.1 Create](#11-create), recreating NACK `Account`/`Stream`/`Consumer` CRDs, and restoring data via `nats stream restore` from pre-delete backups.
-
----
-
-## 2. Cluster Validation & CLI Context Setup
-
-Run from the repository root on the execution host after `Create` (or once per operator session) to configure NATS CLI access and verify cluster quorum.
-
-#### Start Port-Forward to `nats-svc`
-```bash
-kubectl port-forward -n nats svc/nats-svc 4222:4222 &
-```
-
-#### Extract Passwords from Kubernetes Secret
-```bash
-export NATS_SYS_PASSWORD=$(kubectl get secret nats-auth-secret -n nats -o jsonpath='{.data.sys-password}' | base64 -d)
-```
-
-```bash
-export NATS_DEFAULT_PLATFORM_PASSWORD=$(kubectl get secret nats-auth-secret -n nats -o jsonpath='{.data.platform-password}' | base64 -d)
-```
-
-```bash
-export NATS_DEFAULT_APP_PASSWORD=$(kubectl get secret nats-auth-secret -n nats -o jsonpath='{.data.app-password}' | base64 -d)
-```
-
-#### Save NATS CLI Contexts
-```bash
-nats context save nats-sys-user-ctx --server="nats://127.0.0.1:4222" --user="sys-user" --password="${NATS_SYS_PASSWORD}"
-```
-
-```bash
-nats context save nats-default-platform-user-ctx --server="nats://127.0.0.1:4222" --user="default-platform-user" --password="${NATS_DEFAULT_PLATFORM_PASSWORD}"
-```
-
-```bash
-nats context save nats-default-app-user-ctx --server="nats://127.0.0.1:4222" --user="default-app-user" --password="${NATS_DEFAULT_APP_PASSWORD}"
-```
-
-#### Validate Cluster Quorum & JetStream
-```bash
-nats --context nats-sys-user-ctx server ls
-```
-Expected: `3` servers (`nats-0`, `nats-1`, `nats-2`) online, version `2.15.x`, JetStream enabled with a healthy meta leader.
-
-```bash
-nats --context nats-sys-user-ctx server report jetstream
-```
-Expected: JetStream enabled on all `3` servers with healthy cluster metadata.

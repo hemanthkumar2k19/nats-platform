@@ -40,7 +40,7 @@ The sizing calculator measures only the NATS server process at steady state. On 
 
 **AWS Instance Choice**: m6i.large (2 vCPU / 8 GB) is AWS's smallest non-burstable general-purpose instance (burstable t3 instances throttle CPU credits under sustained load, and 4 GB VMs starve the page cache). Propose m6i.xlarge (4 vCPU / 16 GB) only if Shared EKS enforces heavy security/logging DaemonSets (> 500 mCPU / > 1 GB per node) or Dev is also used for high-scale stress tests.
 
-*(Growth Note: If average payload reaches a constant 5 KiB or sustained rate hits 600 TPS, expand gp3 PVCs online to 600Gi and set store maxSize to 420Gi per [Cluster Operations](operations/cluster.md#13-update).)*
+*(Growth Note: If average payload reaches a constant 5 KiB or sustained rate hits 600 TPS, expand gp3 PVCs online to 600Gi and set store maxSize to 420Gi per [Cluster Operations](operations/cluster.md#22-update).)*
 
 ---
 
