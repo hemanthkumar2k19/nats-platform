@@ -2,6 +2,8 @@
 
 Standard NATS-guided procedures for single-broker lifecycle operations (`nats-<ordinal>`). Ensure [Overview](overview.md) prerequisites and `nats-sys-user-ctx` CLI context ([Installation Step 4](../installation.md#step-4-set-up-nlb-endpoint--cli-contexts)) are active first.
 
+> **Lame Duck Mode (LDM) Drain Design**: Client draining is built into every broker pod rather than executed as a separate Kubernetes node operation. Each `nats-<ordinal>` pod runs `preStop` LDM (`lameDuckGracePeriod: 10s` + `lameDuckDuration: 30s` inside `terminationGracePeriodSeconds: 60`) protected by `PDB maxUnavailable: 1`, and also supports an explicit in-pod `nats-server -sl=ldm` signal before pod termination.
+
 ## 1. Naming Convention
 
 | Target / Artifact | Identifier | Notes |
@@ -17,35 +19,40 @@ Standard NATS-guided procedures for single-broker lifecycle operations (`nats-<o
 
 ### 2.1 Restart
 
-Restarts a single NATS broker cleanly without dropping client messages or Raft quorum. Never restart `>= 2` brokers simultaneously on a 3-node cluster (`R=3` requires `2/3` quorum). Kubernetes `preStop` automatically triggers Lame Duck Mode (`LDM`) on pod termination.
+Drains client connections gracefully via in-pod Lame Duck Mode (`LDM`) and restarts a single NATS broker cleanly without dropping messages or Raft quorum. Never restart `>= 2` brokers simultaneously on a 3-node cluster (`R=3` requires `2/3` quorum).
 
 #### Pre-Check
 ```bash
-kubectl get pods -n nats
+kubectl get pdb,pods -n nats -o wide
 ```
 
 ```bash
 nats --context nats-sys-user-ctx server ls
 ```
-Expected: All `3` brokers online with healthy quorum before restarting any pod.
+Expected: All `3` brokers online with healthy quorum and `PDB/nats` allowing disruption (`1` max unavailable).
 
 #### Steps
-Step down JetStream meta-leader first if targeting the current meta-leader pod:
+1. Transfer JetStream meta leadership off the target broker if it is the current meta leader:
 ```bash
 nats --context nats-sys-user-ctx server cluster step-down
 ```
 
-Delete the single broker pod (triggers `preStop` LDM -> StatefulSet recreate):
+2. Signal LDM inside the running pod (`10s` grace + `30s` client migration drain -> broker exits cleanly -> Kubernetes restarts container) **or** trigger `kubectl delete pod` (whose `preStop` lifecycle hook runs LDM automatically):
+```bash
+kubectl exec -n nats nats-<ordinal> -c nats -- nats-server -sl=ldm=/var/run/nats/nats.pid
+```
+
+*(Alternative Kubernetes pod recreate trigger -- fires `preStop` LDM automatically:)*
 ```bash
 kubectl delete pod -n nats nats-<ordinal>
 ```
 
-Wait until the restarted pod is Ready:
+3. Wait for the broker pod to drain and return `Ready`:
 ```bash
 kubectl wait --for=condition=Ready pod/nats-<ordinal> -n nats --timeout=120s
 ```
 
-*(Alternative to roll all 3 brokers sequentially one pod at a time:)*
+*(Alternative to gracefully drain and restart all 3 brokers sequentially one pod at a time:)*
 ```bash
 kubectl rollout restart sts/nats -n nats
 ```
@@ -62,82 +69,19 @@ nats --context nats-sys-user-ctx server ls
 ```bash
 nats --context nats-sys-user-ctx server report jetstream
 ```
+Expected: `3/3` brokers online and synchronized.
 
 #### Rollback
-Restart is a transient pod operation with no state rollback. If the restarted pod fails to return `Ready` after a recent Helm/config edit, roll back the Helm revision in [Cluster Update](cluster.md#12-update):
+Restart/LDM drain is a transient operation with no persistent state change. If the restarted pod fails to return `Ready` after a recent Helm/config edit, inspect events and roll back via [Cluster Update](cluster.md#12-update):
 ```bash
 kubectl describe pod -n nats nats-<ordinal>
 ```
 
 ---
 
-### 2.2 Drain
+### 2.2 Replace
 
-Gracefully evicts client connections and Raft leadership from a broker before underlying Kubernetes worker node maintenance (`kubectl drain`) or controlled shutdown. `PDB maxUnavailable: 1` enforces one-node-at-a-time safety.
-
-#### Pre-Check
-```bash
-kubectl get pdb,pods -n nats -o wide
-```
-
-```bash
-nats --context nats-sys-user-ctx server ls
-```
-
-#### Steps
-1. Transfer JetStream meta leadership off the node cleanly:
-```bash
-nats --context nats-sys-user-ctx server cluster step-down
-```
-
-*(Only if retiring the host permanently, also evacuate stream replicas off `nats-<ordinal>`:)*
-```bash
-nats --context nats-sys-user-ctx server cluster evacuate nats-<ordinal>
-```
-
-2. Cordon and drain the worker node (`kubectl drain` triggers the pod `preStop` LDM hook automatically):
-```bash
-kubectl cordon <worker-node>
-```
-
-```bash
-kubectl drain <worker-node> --ignore-daemonsets --delete-emptydir-data
-```
-
-*(Optional manual LDM signal inside a running pod if draining without deleting the pod via Kubernetes:)*
-```bash
-kubectl exec -n nats nats-<ordinal> -c nats -- nats-server -sl=ldm=/var/run/nats/nats.pid
-```
-
-#### Complete Maintenance & Re-Enable Node
-Once maintenance finishes, uncordon the worker node so `nats-<ordinal>` can reschedule onto it (`podAntiAffinity` keeps `nats-<ordinal>` `Pending` while its dedicated node stays cordoned):
-```bash
-kubectl uncordon <worker-node>
-```
-
-```bash
-kubectl wait --for=condition=Ready pod/nats-<ordinal> -n nats --timeout=120s
-```
-
-```bash
-nats --context nats-sys-user-ctx server ls
-```
-
-#### Rollback (Abort Maintenance)
-If maintenance is aborted after cordoning or draining, uncordon the node immediately and wait for pod recovery:
-```bash
-kubectl uncordon <worker-node>
-```
-
-```bash
-kubectl wait --for=condition=Ready pod/nats-<ordinal> -n nats --timeout=120s
-```
-
----
-
-### 2.3 Replace
-
-Recovers from a corrupted/lost JetStream PVC (`nats-js-nats-<ordinal>`) or permanent worker node loss while the other `2` brokers remain healthy (`R=3` quorum intact). **Official NATS rule:** ensure the failed broker is stopped/deleted **before** calling `peer-remove`, then let the StatefulSet provision a fresh PVC and resync `R=3` streams over Raft.
+Recovers from a corrupted/lost JetStream PVC (`nats-js-nats-<ordinal>`) or dead broker instance while the other `2` brokers remain healthy (`R=3` quorum intact). **Official NATS rule:** drain/evacuate if reachable and stop/delete the failed broker **before** calling `peer-remove`, then let the StatefulSet provision a fresh PVC and resync `R=3` streams over Raft.
 
 #### Pre-Check
 ```bash
@@ -147,15 +91,19 @@ kubectl get pods,pvc -n nats -o wide
 ```bash
 nats --context nats-sys-user-ctx server ls
 ```
-Expected: At least `2` surviving brokers are healthy and JetStream has active quorum before replacing the failed broker.
+Expected: At least `2` surviving brokers are healthy and JetStream has active quorum before replacing `nats-<ordinal>`.
 
 #### Steps
-1. If hardware failed on the underlying node, cordon the failed node first:
+1. If `nats-<ordinal>` is still reachable on the network, drain/evacuate Raft leadership and stream replicas off it before terminating:
 ```bash
-kubectl cordon <failed-worker-node>
+nats --context nats-sys-user-ctx server cluster step-down
 ```
 
-2. Delete the failed pod (append `--force --grace-period=0` only if stuck `Terminating` on an unreachable node):
+```bash
+nats --context nats-sys-user-ctx server cluster evacuate nats-<ordinal>
+```
+
+2. Delete the failed broker pod (triggers `preStop` LDM if running; append `--force --grace-period=0` only if stuck `Terminating` on an unreachable dead node):
 ```bash
 kubectl delete pod -n nats nats-<ordinal>
 ```
@@ -165,7 +113,7 @@ kubectl delete pod -n nats nats-<ordinal>
 kubectl delete pvc -n nats nats-js-nats-<ordinal>
 ```
 
-4. After the old pod is terminated, remove the defunct peer from the JetStream meta group so Raft accepts the fresh replacement cleanly:
+4. Wait until the old pod is gone, then remove the defunct peer from the JetStream meta group so Raft accepts the fresh replacement cleanly:
 ```bash
 nats --context nats-sys-user-ctx server cluster peer-remove nats-<ordinal>
 ```
@@ -187,11 +135,11 @@ nats --context nats-sys-user-ctx server ls
 ```bash
 nats --context nats-sys-user-ctx server report jetstream
 ```
-*(If `DEFAULT_STREAM` is deployed, verify all `3` replicas are synchronized:)*
+*(If `DEFAULT_EVENTS` is deployed, verify all `3` replicas are synchronized:)*
 ```bash
-nats --context nats-default-platform-user-ctx stream info DEFAULT_STREAM
+nats --context nats-default-platform-user-ctx stream info DEFAULT_EVENTS
 ```
 
 #### Rollback
-- **Before deleting the PVC (`Step 3`)**: Abort safely by running `kubectl uncordon <failed-worker-node>` (if cordoned) and letting the existing pod/PVC restart.
-- **After deleting the PVC (`Step 3`)**: Irreversible on that node's copy; the fresh pod automatically rebuilds its local files from the remaining `2/3` Raft quorum once `Ready`.
+- **Before deleting the PVC (`Step 3`)**: Abort safely by leaving the existing PVC intact and allowing the recreated pod to rejoin on restart.
+- **After deleting the PVC (`Step 3`)**: **Irreversible** (rollback is not possible once a PVC/PV is deleted, and Phase 1 has no Backup/Restore). On an `R=3` cluster with `2` healthy peers, the fresh pod rebuilds its local replica automatically from Raft quorum once `Ready` (never delete `>= 2` PVCs).

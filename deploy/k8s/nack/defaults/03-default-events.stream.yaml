@@ -1,15 +1,15 @@
 # Default NACK Stream CRD (Reference & Initial Smoke-Test Resource)
 # Reference schema from: kubectl explain stream.spec --recursive (jetstream.nats.io/v1beta2)
-# Active settings serve as both the initial test stream and the copyable template
-# for new tenant streams; optional settings remain commented for reference.
+# Active settings serve as both the initial test stream and the reference template
+# for new tenant streams (deploy/k8s/nack/tenants/<account>/streams/<stream>.yaml).
 apiVersion: jetstream.nats.io/v1beta2
 kind: Stream
 metadata:
-  name: default-stream
+  name: default-events
   namespace: nats
 spec:
   # Core stream identity, subjects, storage (file | memory), and replication
-  name: DEFAULT_STREAM
+  name: DEFAULT_EVENTS
   # description: ""
   # metadata: {}
   subjects:
@@ -93,7 +93,7 @@ spec:
   #         dest: ""
 
   # Account binding (active) or per-stream connection overrides
-  account: default-account
+  account: default
   # servers: []
   # creds: ""
   # nkey: ""

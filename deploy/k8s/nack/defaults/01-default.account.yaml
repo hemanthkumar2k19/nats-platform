@@ -2,12 +2,11 @@
 # Reference schema from: kubectl explain account.spec --recursive (jetstream.nats.io/v1beta2)
 # Authenticates as the Platform User (default-platform-user) so NACK has
 # permission to create and reconcile Stream and Consumer CRDs in DEFAULT.
-# Duplicate and rename spec.name / metadata.name / spec.user.secret when
-# onboarding a new tenant account.
+# For custom tenants, place manifests in deploy/k8s/nack/tenants/<account>/account.yaml.
 apiVersion: jetstream.nats.io/v1beta2
 kind: Account
 metadata:
-  name: default-account
+  name: default
   namespace: nats
 spec:
   name: DEFAULT

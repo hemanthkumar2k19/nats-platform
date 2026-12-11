@@ -1,6 +1,6 @@
 # NATS Platform Standards Overview
 
-Master index for SRE and Platform Engineers designing, validating, and governing NATS resources in **Phase 1**. Each Platform Guide defines mandatory naming, quota, sizing, and policy standards backed by `deploy/k8s/` manifests and paired with its runtime execution SOP in [Operations Overview](../operations/overview.md).
+Master index for SRE and Platform Engineers designing, validating, and governing NATS resources in **Phase 1**. Each resource guide follows a uniform 4-section layout (**1. Naming, Manifests & Ownership**, **2. Phase 1 Design Standards & Validations**, **3. Guidelines & Guardrails**, **4. Phase 1 Scope Boundary**, plus optional **5. Deep Reference**), paired with Day-0 setup in [Installation Guide](../installation.md) and Day-2 SOPs in [Operations Overview](../operations/overview.md).
 
 ---
 
@@ -8,12 +8,12 @@ Master index for SRE and Platform Engineers designing, validating, and governing
 
 | NATS Layer | Design & Validation Guide (`docs/platform-guides/`) | Runtime Operations SOP (`docs/operations/`) | Source Manifests (`deploy/k8s/`) |
 | --- | --- | --- | --- |
-| **Cluster** | [Cluster Standards](cluster.md) | [Cluster Operations](../operations/cluster.md) | `charts/*.tgz`, `nats/dev-values/nats-values.yaml`, `nats/dev-values/nats-lb-values.yaml`, `manifests/nats-surveyor-ingress.yaml` |
+| **Cluster & Helpers** | [Cluster Standards](cluster.md) | [Cluster Operations](../operations/cluster.md), [NACK Operations](../operations/nack.md), [Surveyor Operations](../operations/surveyor.md) | `charts/*.tgz`, `nats/dev-values/nats-values.yaml`, `nack/dev-values/nack-values.yaml`, `nats-surveyor/dev-values/nats-surveyor-values.yaml`, `manifests/nats-surveyor-ingress.yaml` |
 | **Server** | [Server Standards](server.md) | [Server Operations](../operations/server.md) | `nats/dev-values/nats-values.yaml` (`resources`, `GOMEMLIMIT`, `reloader`, `PDB`) |
-| **Account & Subjects** | [Account & Subject Standards](account.md) | [Account Operations](../operations/account.md) | `nats/dev-values/nats-values.yaml`, `nack/defaults/01-account.yaml` |
-| **User & RBAC** | [User & Permissions Guide](user.md) | [User Operations](../operations/user.md) | `nats/dev-values/nats-values.yaml`, `nack/defaults/02-user-secret.yaml.example` |
-| **Stream** | [Stream Standards](stream.md) | [Stream Operations](../operations/stream.md) | `nack/defaults/03-stream.yaml` |
-| **Consumer** | [Consumer Standards](consumer.md) | [Consumer Operations](../operations/consumer.md) | `nack/defaults/04-consumer.yaml` |
+| **Account & Subjects** | [Account & Subject Standards](account.md) | [Account Operations](../operations/account.md) | `nats/dev-values/nats-values.yaml`, `nack/defaults/01-default.account.yaml`, `nack/tenants/<account>/account.yaml` |
+| **User & RBAC** | [User & Permissions Standards](user.md) | [User Operations](../operations/user.md) | `nats/dev-values/nats-values.yaml`, `nack/defaults/02-auth-secrets.yaml.example` |
+| **Stream** | [Stream Standards](stream.md) | [Stream Operations](../operations/stream.md) | `nack/defaults/03-default-events.stream.yaml`, `nack/tenants/<account>/streams/<stream>.yaml` |
+| **Consumer** | [Consumer Standards](consumer.md) | [Consumer Operations](../operations/consumer.md) | `nack/defaults/04-default-worker.consumer.yaml`, `nack/tenants/<account>/consumers/<consumer>.yaml` |
 
 ---
 
@@ -21,6 +21,9 @@ Master index for SRE and Platform Engineers designing, validating, and governing
 
 | Document | Audience / Purpose |
 | --- | --- |
+| [Phase 1 vs Phase 2 Scope](../scope.md) | Authoritative `Phase 1 vs Phase 2` enablement matrix, plaintext VPC boundary, and manual provisioning scope. |
+| [Application Onboarding Guide](../onboarding.md) | App Team Jira intake template, Platform Team manual review checklist, and App SDK handoff contract. |
+| [Day-0 Installation Guide](../installation.md) | Step-by-step Day-0 setup, default CRDs, `NATS_CLIENT_NLB` CLI setup, Smoke + RBAC scripts, and Rollbacks. |
 | [Deployment Architecture](../deployment.md) | Topology diagram, Kubernetes object inventory, firewall/network matrix, and pinned versions. |
 | [CSP Resource Requirements & Sizing](../resources.md) | EKS/GKE node/disk specs and mathematical capacity model (`infra_calc.html`). |
 | [Observability & Metrics Onboarding](../observability.md) | Enterprise Prometheus scrape setup, `34` curated metrics, and alert thresholds. |
@@ -30,7 +33,7 @@ Master index for SRE and Platform Engineers designing, validating, and governing
 
 ## 3. Evolution Path & References
 
-- **Security & Hardening Roadmap**: Phase 1 Dev (K8s Secrets + `ClusterIP` + bounded quotas) -> Stage (`TLS/mTLS` + `ServiceMonitor`/OTel + CRD `preventDelete`/`preventUpdate`) -> Prod (`nsc` Operator/JWT + ESO/cert-manager).
+- **Phase 1 vs Phase 2 Delivery**: See [Scope](../scope.md) for the full Phase 1 (`single 3-node cluster`, manual Platform provisioning from Jira, static secrets, plaintext VPC, no Backup/DR/GitOps/Self-Service) vs Phase 2 roadmap (`TLS/mTLS`, `nsc`/JWT, Backup/Restore, DR, GitOps, Self-Service).
 - **NATS Server Configuration & Limits**: https://docs.nats.io/running-a-nats-service/configuration
 - **JetStream Resource Management (`GOMEMLIMIT`, `max_file_store`)**: https://docs.nats.io/running-a-nats-service/configuration/resource_management
 - **NATS Lame Duck Mode**: https://docs.nats.io/running-a-nats-service/nats_admin/lame_duck_mode

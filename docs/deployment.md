@@ -2,9 +2,10 @@
 
 1. Helm Charts (`nats`, `nack`, `nats-surveyor` -- vendored offline under `deploy/k8s/charts/*.tgz` from `https://github.com/nats-io/k8s` and `https://github.com/nats-io/nack`)
 2. Repository structure & baseline YAML overview: [README.md](../README.md)
-3. SRE Day-0 install, Day-2 operations, and platform design standards: [Installation Guide](installation.md), [Operations Overview](operations/overview.md), and [Platform Guides Overview](platform-guides/overview.md)
-4. Local KIND testing & full YAML validation: [deploy/local/local_setup.md](../deploy/local/local_setup.md)
-5. Cloud StorageClass recommendations and sizing/limit standards: [docs/notes.md](notes.md), [docs/resources.md](resources.md), and [Platform Guides Overview](platform-guides/overview.md)
+3. Phase 1 scope matrix & app onboarding: [Phase 1 vs Phase 2 Scope](scope.md) and [Application Onboarding Guide](onboarding.md)
+4. SRE Day-0 install, Day-2 operations, and platform design standards: [Installation Guide](installation.md), [Operations Overview](operations/overview.md), and [Platform Guides Overview](platform-guides/overview.md)
+5. Local KIND testing & full YAML validation: [deploy/local/local_setup.md](../deploy/local/local_setup.md)
+6. Cloud StorageClass recommendations and sizing/limit standards: [docs/notes.md](notes.md), [docs/resources.md](resources.md), and [Platform Guides Overview](platform-guides/overview.md)
 
 ---
 
@@ -21,10 +22,10 @@ flowchart TD
         NatsCM["ConfigMap: nats-config (static nats.conf: $SYS + DEFAULT accounts)"]
         ServerAuthSec["Secret: nats-auth-secret (sys-password, platform-password, app-password)"]
         ClientAuthSec["Secret: default-platform-auth (default-platform-user, password)"]
-        CRDs["NACK CRDs: Account (default-account) -> Stream (default-stream) -> Consumer (default-consumer)"]
+        CRDs["NACK CRDs: Account (default) -> Stream (default-events) -> Consumer (default-worker)"]
     end
 
-    subgraph NACK_Layer["GitOps Controller (nats/nack)"]
+    subgraph NACK_Layer["CRD Controller (nats/nack)"]
         NackDep["Deployment: nack (jetstream-controller:0.25.0, --control-loop, --namespace=nats)"]
     end
 
@@ -109,10 +110,10 @@ flowchart TD
 | Role | jetstream-controller-role | Grants namespace-scoped watch and reconcile permissions for NACK | Allows events, secret reads, and CRUD on jetstream.nats.io resources and statuses inside namespace nats (namespaced: true). |
 | RoleBinding | jetstream-controller-role-binding | Binds NACK ServiceAccount to its Role | Scoped to namespace nats so no cluster-wide ClusterRole permissions are required. |
 | CustomResourceDefinition | accounts, streams, consumers, keyvalues, objectstores, streamtemplates (.jetstream.nats.io) | Defines JetStream v1beta2 Kubernetes APIs | Installed from NACK chart crds directory (visible with helm template --include-crds or kubectl get crd). |
-| Secret | default-platform-auth, default-app-auth | Holds DEFAULT Platform User and Application User credentials | Created out-of-band; default-platform-auth is referenced by Account CR default-account via spec.user. |
-| Account | default-account | Connection profile for NACK JetStream resources | Targets nats://nats-svc:4222 using default-platform-auth Secret; must be Ready before Stream and Consumer. |
-| Stream | default-stream | Declarative DEFAULT_STREAM stream (subjects default.*) | File storage, replicas 3, maxBytes 268435456 (256MiB), maxAge 72h, maxMsgs 10000, discard old. |
-| Consumer | default-consumer | Declarative pull consumer on DEFAULT_STREAM (default.events) | Explicit ack, ackWait 30s, maxDeliver 5. |
+| Secret | default-platform-auth, default-app-auth | Holds DEFAULT Platform User and Application User credentials | Created out-of-band; default-platform-auth is referenced by Account CR default via spec.user. |
+| Account | default | Connection profile for NACK JetStream resources | Targets nats://nats-svc:4222 using default-platform-auth Secret; must be Ready before Stream and Consumer. |
+| Stream | default-events | Declarative DEFAULT_EVENTS stream (subjects default.*) | File storage, replicas 3, maxBytes 268435456 (256MiB), maxAge 72h, maxMsgs 10000, discard old. |
+| Consumer | default-worker | Declarative pull worker on DEFAULT_EVENTS (default.events) | Explicit ack, ackWait 30s, maxDeliver 5. |
 | Deployment | nats-surveyor | Optional Prometheus exporter polling 3 NATS brokers | 1 replica (0.9.13); polls $SYS as sys-user for accounts, raftz, and jsz=all on port 7777; 50m/64Mi -> 200m/128Mi, no pod affinity (shares node headroom). |
 | Service | nats-surveyor | Exposes Surveyor /metrics and /healthz endpoints | ClusterIP on port 7777; chart ServiceMonitor and v1beta1 Ingress remain disabled by default. Apply optional deploy/k8s/manifests/nats-surveyor-ingress.yaml (networking.k8s.io/v1) for external L7 HTTP:7777 scraping. |
 | ServiceAccount | nats-surveyor | Kubernetes identity for the Surveyor pod (requires no K8s API access) | Created by chart default (serviceAccount.create: true) with no Role or ClusterRole attached; disabling it (create: false) falls back to namespace default SA with no functional impact, and automountServiceAccountToken: false can be set to skip token mounting. |

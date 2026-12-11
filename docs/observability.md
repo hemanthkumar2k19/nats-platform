@@ -88,7 +88,7 @@ Collect the curated Dev troubleshooting metric set below (verified against live 
 | **Raft Quorum Health** | `nats_core_jetstream_cluster_raft_group_leader` | Gauge | `1` on Raft group leader; detects missing leaders or frequent leader elections. |
 | | `nats_core_jetstream_cluster_raft_group_replica_peer_offline` | Gauge | `1` if any Raft replica peer is offline (degraded `R=3` quorum). |
 | | `nats_core_jetstream_cluster_raft_group_replica_peer_current` | Gauge | `1` when replica is caught up; `0` detects lagging replication. |
-| **Streams & Consumers** | `nats_stream_total_bytes` | Gauge | Stored bytes per stream (`DEFAULT_STREAM`, etc.). |
+| **Streams & Consumers** | `nats_stream_total_bytes` | Gauge | Stored bytes per stream (`DEFAULT_EVENTS`, etc.). |
 | | `nats_stream_total_messages` | Gauge | Stored message count per stream. |
 | | `nats_stream_consumer_count` | Gauge | Active consumers attached per stream. |
 | | `nats_consumer_num_pending` | Gauge | Backlog messages waiting to be consumed (detects stopped or under-scaled apps). |

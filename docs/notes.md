@@ -59,6 +59,8 @@ NATS JetStream uses Raft replication across pods and requires low-latency block 
 
 ## Surveyor Metrics
 
+*(Historical Prometheus `/metrics` capture from an earlier dev run using `DEFAULT_STREAM` / `default-consumer` labels before Option A renamed the smoke-test defaults to `DEFAULT_EVENTS` / `default-worker`.)*
+
 ```text
 # HELP nats_consumer_ack_floor_consumer_seq Number of ack floor consumer seq from a consumer
 # TYPE nats_consumer_ack_floor_consumer_seq gauge

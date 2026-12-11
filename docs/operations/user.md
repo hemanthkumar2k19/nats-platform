@@ -2,7 +2,9 @@
 
 Standard Helm, Kubernetes Secret, and NATS-guided procedures for user lifecycle operations (`Create`, `Update`, `Delete`) inside existing accounts. Ensure [Overview](overview.md) prerequisites and `nats-sys-user-ctx` CLI context ([Installation Step 4](../installation.md#step-4-set-up-nlb-endpoint--cli-contexts)) are active first, and follow [User & Permissions Guide](../platform-guides/user.md) for naming, roles, and SBAC rules.
 
-> **Mode Note**: Users are defined statically in `deploy/k8s/nats/dev-values/nats-values.yaml` (`config.merge.accounts.<ACCOUNT>.users`) with passwords injected from `nats-auth-secret` via `container.env`. `sys-user` (`$SYS`) is managed during [Day-0 Installation](../installation.md) and must never be removed.
+> **Scope Boundary (`User` vs `Account`)**:
+> - **This SOP (`User Management`)** is the single source of truth for **Authentication** (`Secret`, `container.env`, CLI contexts) and **Authorization / SBAC Permissions** (`users:` `allow`/`deny` profiles). Account JetStream quotas and NACK `Account` CRDs live in [Account Management](account.md).
+> - **Mode Note**: Users are defined statically in `deploy/k8s/nats/dev-values/nats-values.yaml` (`config.merge.accounts.<ACCOUNT>.users`) with passwords injected from `nats-auth-secret` via `container.env`. `sys-user` (`$SYS`) is managed during [Day-0 Installation](../installation.md) and must never be removed.
 
 ---
 
@@ -14,7 +16,7 @@ Standard Helm, Kubernetes Secret, and NATS-guided procedures for user lifecycle 
 | **Platform User** | `<account>-platform-user` | `nats-auth-secret` + `<account>-platform-auth` | `nats-<account>-platform-user-ctx` |
 | **Application User** | `<account>-app-user` or `<service>-app-user` | `nats-auth-secret` + `<service>-app-auth` | `nats-<username>-ctx` |
 
-**Policy Guardrails** (from [User & Permissions Guide](../platform-guides/user.md#3-guidelines)):
+**Policy Guardrails** (from [User & Permissions Standards](../platform-guides/user.md#3-guidelines--guardrails)):
 - **Management APIs + approved business topics only**: Never grant `>` wildcard publish/subscribe across all subjects.
 - **Durable NACK consumers only**: Deny `$JS.API.CONSUMER.CREATE.>` for all Application Users (no ephemeral or `OrderedConsumer` patterns).
 - **Mandatory `deny` blocks**: Explicit `deny` overrides are required on both Platform Users and Application Users.
@@ -70,7 +72,36 @@ Add the password environment variable under `container.env`:
           key: <username>-password
 ```
 
-Add the user definition under `config.merge.accounts.<ACCOUNT>.users` using the matching profile from [User & Permissions Guide](../platform-guides/user.md#4-permission-profiles) (example Application User below):
+Add the user definition under `config.merge.accounts.<ACCOUNT>.users` using the matching profile from [User & Permissions Standards](../platform-guides/user.md#5-permission-profiles-reference):
+
+- **Option 1 -- Platform User (`<account>-platform-user`, for NACK `Account` CRD & SRE tenant ops)**:
+
+```yaml
+          - user: <account>-platform-user
+            password: << $NATS_<ACCOUNT_UPPER>_PLATFORM_PASSWORD >>
+            permissions:
+              publish:
+                allow:
+                  - "$JS.API.STREAM.>"
+                  - "$JS.API.CONSUMER.>"
+                  - "$JS.API.ACCOUNT.>"
+                  - "$JS.API.INFO"
+                  - "_INBOX.>"
+                  - "<account>.>"
+                deny:
+                  - "$JS.API.ACCOUNT.PURGE"
+                  - "$JS.API.STREAM.MSG.DELETE.>"
+                  - "$JS.API.META.>"
+                  - "$JS.API.SERVER.>"
+                  - "$SYS.>"
+              subscribe:
+                allow:
+                  - "_INBOX.>"
+                deny:
+                  - "$SYS.>"
+```
+
+- **Option 2 -- Application User (`<account>-app-user` or `<service>-app-user`, least-privilege workload access)**:
 
 ```yaml
           - user: <username>
@@ -126,10 +157,10 @@ helm upgrade nats ./deploy/k8s/charts/nats-2.15.3.tgz -n nats -f deploy/k8s/nats
 *(Adding `container.env` rolls `nats` pods `2 -> 1 -> 0` with `PDB maxUnavailable: 1` and LDM so every pod injects `$NATS_<USER_UPPER>_PASSWORD`. To avoid transient `reloader` `SIGHUP` warnings on un-restarted pods during rollout, deploy `container.env` first and `config.merge` second.)*
 
 #### Step 3: Save CLI Context & Verify SBAC Permissions
-Ensure `kubectl port-forward -n nats svc/nats-svc 4222:4222 &` is running, then save `nats-<username>-ctx` and test both allowed and denied subjects:
+Ensure `NATS_SERVER` (`"nats://${NATS_CLIENT_NLB}:4222"` per [Installation Step 4](../installation.md#step-4-set-up-nlb-endpoint--cli-contexts)) is exported, then save `nats-<username>-ctx` and test both allowed and denied subjects:
 
 ```bash
-nats context save nats-<username>-ctx --server="nats://127.0.0.1:4222" --user="<username>" --password="${NATS_NEW_USER_PASSWORD}"
+nats context save nats-<username>-ctx --server="${NATS_SERVER}" --user="<username>" --password="${NATS_NEW_USER_PASSWORD}"
 ```
 
 ```bash
@@ -148,7 +179,7 @@ nats --context nats-<username>-ctx stream ls
 Expected (Application User): `nats: error: Permissions Violation` (confirms JetStream admin APIs remain blocked).
 
 #### Rollback
-Remove the newly added user from `nats-values.yaml`, delete its Secrets, and clear the CLI context:
+Remove the newly added user from `nats-values.yaml`, delete its Secrets, and clear the CLI context (Secret deletion is **irreversible** for that password value):
 ```bash
 helm rollback nats <PREV_REVISION> -n nats --wait
 ```
@@ -223,29 +254,17 @@ Use when adding approved business topics, binding a new SRE-provisioned `<STREAM
    ```
 
 3. Restart dependent platform consumers if you rotated their credentials:
-   - If rotating `<account>-platform-user`:
-     ```bash
-     kubectl rollout restart deployment/nack -n nats
-     ```
-     ```bash
-     kubectl rollout status deployment/nack -n nats
-     ```
-   - If rotating `sys-user`:
-     ```bash
-     kubectl rollout restart deployment/nats-surveyor -n nats
-     ```
-     ```bash
-     kubectl rollout status deployment/nats-surveyor -n nats
-     ```
+   - If rotating `<account>-platform-user`: run [NACK Restart](nack.md#13-restart).
+   - If rotating `sys-user`: run [Surveyor Restart](surveyor.md#13-restart).
    - If rotating an Application User: roll/refresh application deployments consuming `<role-auth-secret>`.
 
 4. Update your local `nats` CLI context and verify both old-password rejection and new-password login:
    ```bash
-   nats --server="nats://127.0.0.1:4222" --user="<username>" --password="<old-password>" pub _ping "blocked"
+   nats --server="${NATS_SERVER}" --user="<username>" --password="<old-password>" pub _ping "blocked"
    ```
    Expected: Fails with `Authorization Violation` (old password rejected).
    ```bash
-   nats context save nats-<username>-ctx --server="nats://127.0.0.1:4222" --user="<username>" --password="${NATS_ROTATED_PASSWORD}"
+   nats context save nats-<username>-ctx --server="${NATS_SERVER}" --user="<username>" --password="${NATS_ROTATED_PASSWORD}"
    ```
    ```bash
    nats --context nats-<username>-ctx rtt
@@ -303,7 +322,7 @@ nats context rm nats-<username>-ctx -f
 
 #### Verify
 ```bash
-nats --server="nats://127.0.0.1:4222" --user="<username>" --password="${NATS_ROTATED_PASSWORD:-invalid}" pub default.events "blocked"
+nats --server="${NATS_SERVER}" --user="<username>" --password="${NATS_ROTATED_PASSWORD:-invalid}" pub default.events "blocked"
 ```
 Expected: `Authorization Violation` (deleted credentials are rejected across all `3` brokers).
 
@@ -313,15 +332,7 @@ kubectl get pods -n nats
 Expected: All `3` `nats` pods (`2/2`), `nack` (`1/1`), and `nats-surveyor` (`1/1`) remain `Running`.
 
 #### Rollback
-Restore the deleted user and env var in `nats-values.yaml` via Helm rollback and recreate the Secrets from Vault/backup:
+Once Kubernetes Secrets (`<role-auth-secret>` and `nats-auth-secret[<username>-password]`) are deleted, **the previous credentials are permanently gone and cannot be rolled back**. To re-enable access, issue a **new** password via [2.1 Create](#21-create) (rolling `sts/nats` and updating any affected apps/controllers):
 ```bash
 helm rollback nats <PREV_REVISION> -n nats --wait
-```
-
-```bash
-kubectl patch secret nats-auth-secret -n nats -p '{"stringData":{"<username>-password":"<restored-password>"}}'
-```
-
-```bash
-kubectl create secret generic <role-auth-secret> -n nats --from-literal=user="<username>" --from-literal=password="<restored-password>"
 ```

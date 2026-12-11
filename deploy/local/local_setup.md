@@ -74,7 +74,7 @@ kubectl create secret generic default-app-auth \
   --from-literal=password="${NATS_DEFAULT_APP_PASSWORD}"
 ```
 
-*(Alternatively, copy `deploy/k8s/nack/defaults/02-user-secret.yaml.example` to `deploy/k8s/nack/defaults/02-user-secret.yaml` (gitignored), set passwords, and run `kubectl apply -n nats -f deploy/k8s/nack/defaults/02-user-secret.yaml`.)*
+*(Alternatively, copy `deploy/k8s/nack/defaults/02-auth-secrets.yaml.example` to `deploy/k8s/nack/defaults/02-auth-secrets.yaml` (gitignored), set passwords, and run `kubectl apply -n nats -f deploy/k8s/nack/defaults/02-auth-secrets.yaml`.)*
 
 ---
 
@@ -99,11 +99,11 @@ helm upgrade --install nack ./deploy/k8s/charts/nack-0.36.0.tgz \
   -f deploy/k8s/nack/dev-values/nack-values.yaml \
   --wait
 
-kubectl apply -n nats -f deploy/k8s/nack/defaults/01-account.yaml
-kubectl wait --for=condition=Ready account/default-account -n nats --timeout=60s
+kubectl apply -n nats -f deploy/k8s/nack/defaults/01-default.account.yaml
+kubectl wait --for=condition=Ready account/default -n nats --timeout=60s
 
-kubectl apply -n nats -f deploy/k8s/nack/defaults/03-stream.yaml
-kubectl apply -n nats -f deploy/k8s/nack/defaults/04-consumer.yaml
+kubectl apply -n nats -f deploy/k8s/nack/defaults/03-default-events.stream.yaml
+kubectl apply -n nats -f deploy/k8s/nack/defaults/04-default-worker.consumer.yaml
 
 kubectl get accounts,streams,consumers -n nats
 ```
@@ -149,17 +149,17 @@ nats --context nats-sys-user-ctx server report jetstream
 # Confirm HTTP monitoring on host 127.0.0.1:8222 -> NodePort 30822
 curl -s http://127.0.0.1:8222/varz | head -n 20
 
-# Confirm DEFAULT_STREAM (replicas: 3) and default-consumer via Platform User
+# Confirm DEFAULT_EVENTS (replicas: 3) and default-worker via Platform User
 nats --context nats-default-platform-user-ctx account info
-nats --context nats-default-platform-user-ctx stream info DEFAULT_STREAM
-nats --context nats-default-platform-user-ctx consumer info DEFAULT_STREAM default-consumer
+nats --context nats-default-platform-user-ctx stream info DEFAULT_EVENTS
+nats --context nats-default-platform-user-ctx consumer info DEFAULT_EVENTS default-worker
 ```
 
 ### 5.3 AuthN / AuthZ Checks (3-Tier SBAC)
 ```bash
-# 1. Application User allowed data plane: publish and pull from default-consumer
+# 1. Application User allowed data plane: publish and pull from default-worker
 nats --context nats-default-app-user-ctx pub default.events '{"eventId":"evt-100","status":"ok"}'
-nats --context nats-default-app-user-ctx consumer next DEFAULT_STREAM default-consumer --count 1
+nats --context nats-default-app-user-ctx consumer next DEFAULT_EVENTS default-worker --count 1
 
 # 2. Application User denied admin/foreign subjects: must fail with Permissions Violation
 nats --context nats-default-app-user-ctx stream ls
@@ -176,7 +176,7 @@ nats --server nats://127.0.0.1:4222 pub default.events "blocked"
 ```bash
 kubectl delete pod -n nats nats-0
 kubectl wait --for=condition=Ready pod/nats-0 -n nats --timeout=120s
-nats --context nats-default-platform-user-ctx stream info DEFAULT_STREAM
+nats --context nats-default-platform-user-ctx stream info DEFAULT_EVENTS
 ```
 
 ### 5.5 Surveyor Metrics Check (If Installed)
@@ -193,9 +193,9 @@ curl -s http://localhost:7777/metrics | grep -E "nats_(varz|jetstream|raftz|acco
 Uninstall releases (optional if deleting the entire KIND cluster) and clean up local CLI contexts and KIND:
 
 ```bash
-kubectl delete -n nats -f deploy/k8s/nack/defaults/04-consumer.yaml \
-  -f deploy/k8s/nack/defaults/03-stream.yaml \
-  -f deploy/k8s/nack/defaults/01-account.yaml
+kubectl delete -n nats -f deploy/k8s/nack/defaults/04-default-worker.consumer.yaml \
+  -f deploy/k8s/nack/defaults/03-default-events.stream.yaml \
+  -f deploy/k8s/nack/defaults/01-default.account.yaml
 
 helm uninstall nats-surveyor nack nats -n nats
 nats context rm nats-sys-user-ctx nats-default-platform-user-ctx nats-default-app-user-ctx -f

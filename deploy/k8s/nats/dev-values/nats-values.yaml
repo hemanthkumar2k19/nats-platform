@@ -160,19 +160,19 @@ config:
                   - "_INBOX.>"
                 deny:
                   - "$SYS.>"
-          # Application User (least-privilege data plane for DEFAULT_STREAM / default-consumer)
+          # Application User (least-privilege data plane for DEFAULT_EVENTS / default-worker)
           - user: default-app-user
             password: << $NATS_DEFAULT_APP_PASSWORD >>
             permissions:
               publish:
                 allow:
                   - "default.>"
-                  - "$JS.API.CONSUMER.MSG.NEXT.DEFAULT_STREAM.default-consumer"
-                  - "$JS.ACK.DEFAULT_STREAM.default-consumer.>"
-                  - "$JS.API.CONSUMER.INFO.DEFAULT_STREAM.default-consumer"
-                  - "$JS.API.STREAM.INFO.DEFAULT_STREAM"
-                  - "$JS.API.STREAM.MSG.GET.DEFAULT_STREAM"
-                  - "$JS.API.DIRECT.GET.DEFAULT_STREAM.>"
+                  - "$JS.API.CONSUMER.MSG.NEXT.DEFAULT_EVENTS.default-worker"
+                  - "$JS.ACK.DEFAULT_EVENTS.default-worker.>"
+                  - "$JS.API.CONSUMER.INFO.DEFAULT_EVENTS.default-worker"
+                  - "$JS.API.STREAM.INFO.DEFAULT_EVENTS"
+                  - "$JS.API.STREAM.MSG.GET.DEFAULT_EVENTS"
+                  - "$JS.API.DIRECT.GET.DEFAULT_EVENTS.>"
                 deny:
                   - "$JS.API.STREAM.CREATE.>"
                   - "$JS.API.STREAM.UPDATE.>"

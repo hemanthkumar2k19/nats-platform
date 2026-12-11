@@ -2,9 +2,9 @@
 # ==============================================================================
 # enable-app-access.sh - Pre-flight, provision, and smoke-verify DEFAULT JetStream
 #
-# Primary Kubernetes / GitOps provisioning path uses NACK CRDs in:
-#   deploy/k8s/nack/defaults/03-stream.yaml   (DEFAULT_STREAM)
-#   deploy/k8s/nack/defaults/04-consumer.yaml (default-consumer)
+# Primary Kubernetes NACK CRD provisioning path uses CRDs in:
+#   deploy/k8s/nack/defaults/03-default-events.stream.yaml   (DEFAULT_EVENTS)
+#   deploy/k8s/nack/defaults/04-default-worker.consumer.yaml (default-worker)
 #
 # Use this CLI script only for manual or local smoke-test provisioning when
 # NACK CRDs are not applied. Runs fail-fast pre-flight checks (tooling -> TCP
@@ -26,9 +26,9 @@ ENV_VAR_NAME="NATS_DEFAULT_PLATFORM_PASSWORD"
 SECRET_KEY="platform-password"
 REPLICAS="${NATS_REPLICAS:-3}"
 
-STREAM_NAME="DEFAULT_STREAM"
+STREAM_NAME="DEFAULT_EVENTS"
 STREAM_SUBJECTS="default.*"
-CONSUMER_NAME="default-consumer"
+CONSUMER_NAME="default-worker"
 CONSUMER_FILTER="default.events"
 
 CTX_NAME="provision-default-ctx-$$"

@@ -1,5 +1,21 @@
 # Changelog
 
+## 2026-12-11
+
+### Added
+- Populated `docs/scope.md` with the authoritative `Phase 1 vs Phase 2` Enablement Matrix, plaintext VPC security boundary, and manual provisioning scope.
+- Created `docs/onboarding.md` containing the Jira Request Intake Template, Platform Team Manual Review Checklist, manual fulfillment order, and App Team Handoff & SDK Contract.
+- Created `docs/operations/troubleshooting.md` for Phase 1 single-cluster Incident Triage (`Pod Crash/Pending`, `JetStream ENOSPC`, `NACK READY=False`, and `>= 2/3` Raft quorum loss recovery rules).
+- Created dedicated Day-2 SOPs in `docs/operations/nack.md` and `docs/operations/surveyor.md` (`Upgrade`, `Update`, `Restart`, `Delete`, with inline Rollbacks) including public-to-internal Helm `.tgz` vendoring (`https://nats-io.github.io/k8s/helm/charts/` -> `deploy/k8s/charts/` -> `git push`) and server-side CRD application for NACK upgrades.
+
+### Changed
+- Removed `nats stream backup`/`stream restore` and `Vault/backup` recovery assumptions across `docs/operations/{cluster,server,account,user,stream}.md`, `docs/installation.md`, and `docs/platform-guides/stream.md`, explicitly marking PVC/PV/Account/Stream/Secret deletions as permanent and non-rollbackable in Phase 1.
+- Aligned `GitOps = N/A` (`manual SRE execution from Git-tracked manifests`) and unified `"Phase 2"` boundary wording across `docs/platform-guides/*`, `docs/operations/overview.md`, `docs/deployment.md`, and `scripts/enable-app-access.sh`.
+- Separated helper operations and Kubernetes worker node lifecycle out of `docs/operations/cluster.md` and `docs/operations/server.md` (removed `kubectl cordon`/`drain`/`uncordon` and standalone `Server Drain`, embedding in-pod `preStop`/`nats-server -sl=ldm` drain cleanly into `Restart` and `Replace`), added upstream-to-internal `.tgz` vendoring to `cluster.md`, and updated `docs/operations/overview.md` and `docs/platform-guides/{overview,cluster,server}.md`.
+- Isolated `Account` vs `User` scope across `docs/platform-guides/{account,user}.md` and `docs/operations/{account,user}.md`: `Account` owns quotas, `Account` CRDs, and subject namespace design, while `User` is the single source of truth for AuthN (`Secret`, `container.env`, CLI contexts) and AuthZ/SBAC permissions (removing duplicated RBAC YAML from `docs/operations/account.md` and adding both Platform + Application user templates and `${NATS_SERVER}` alignment to `docs/operations/user.md`).
+- Standardized all 6 resource guides in `docs/platform-guides/` (`cluster.md`, `server.md`, `account.md`, `user.md`, `stream.md`, `consumer.md`) and `overview.md` onto a uniform 4-section template (`1. Naming, Manifests & Ownership`, `2. Phase 1 Design Standards & Validations`, `3. Guidelines & Guardrails`, `4. Phase 1 Scope Boundary`, plus `5. Reference` in `account.md` and `user.md`) covering all minor Kubernetes/NATS identifiers, YAML paths, env vars, Secrets, and CLI contexts.
+- Adopted **Option A (suffix-free CRD `metadata.name` and domain-driven file naming)** across `deploy/k8s/nack/defaults/` (`01-default.account.yaml` `default`/`DEFAULT`, `02-auth-secrets.yaml.example`, `03-default-events.stream.yaml` `default-events`/`DEFAULT_EVENTS`, `04-default-worker.consumer.yaml` `default-worker`), defined the tenant CRD directory standard (`deploy/k8s/nack/tenants/<account>/{account.yaml,streams/<stream>.yaml,consumers/<consumer>.yaml}`), and aligned `nats-values.yaml`, `nack-values.yaml`, `deploy/local/local_setup.md`, `docs/installation.md`, `docs/operations/`, `docs/deployment.md`, `docs/observability.md`, `README.md`, and `scripts/`.
+
 ## 2026-12-08
 
 ### Added

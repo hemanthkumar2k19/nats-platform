@@ -18,7 +18,7 @@ jetstream:
 
   # NATS connection settings
   # Leave url empty so NACK runs with -crd-connect and reads credentials from
-  # the Account CRD (deploy/k8s/nack/defaults/01-account.yaml -> default-platform-auth).
+  # the Account CRD (deploy/k8s/nack/defaults/01-default.account.yaml -> default-platform-auth).
   nats:
     url: ""
 

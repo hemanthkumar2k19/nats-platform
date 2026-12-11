@@ -2,17 +2,18 @@
 
 Standard NACK and NATS-guided procedures for JetStream stream lifecycle operations (`Create`, `Update`, `Delete`). Ensure [Overview](overview.md) prerequisites, target NACK `Account` CRD ([Account Management](account.md)), and `nats-<account>-platform-user-ctx` CLI context are ready first.
 
-> **Governance Rule**: Streams are managed declaratively by SRE via NACK `Stream` CRDs (`jetstream.nats.io/v1beta2`) using [deploy/k8s/nack/defaults/03-stream.yaml](../../deploy/k8s/nack/defaults/03-stream.yaml) as the baseline template. Because NACK runs with `--control-loop` (`--sync-interval=15s`), never create or edit permanent stream settings via `nats stream add/edit` (NACK reconciles out-of-band drift). Application Users have zero stream admin permissions.
+> **Governance Rule**: Streams are managed declaratively by SRE via NACK `Stream` CRDs (`jetstream.nats.io/v1beta2`) using [deploy/k8s/nack/defaults/03-default-events.stream.yaml](../../deploy/k8s/nack/defaults/03-default-events.stream.yaml) as the baseline template and storing tenant streams in `deploy/k8s/nack/tenants/<account>/streams/<stream>.yaml`. Because NACK runs with `--control-loop` (`--sync-interval=15s`), never create or edit permanent stream settings via `nats stream add/edit`. Application Users have zero stream admin permissions.
 
 ---
 
 ## 1. Naming & Baseline Defaults
 
-| Parameter / Artifact | Convention / Standard | Default Example |
+| Parameter / Artifact | Convention / Standard (Option A: Suffix-Free CR) | Default Example |
 | --- | --- | --- |
-| Kubernetes CR (`metadata.name`) | Lowercase kebab-case in `namespace: nats` | `default-stream` |
-| JetStream Name (`spec.name`) | `UPPERCASE_SNAKE_CASE` | `DEFAULT_STREAM` |
-| Account Binding (`spec.account`) | Target NACK `Account` CR name | `default-account` |
+| Kubernetes CR (`metadata.name`) | `<stream>` lowercase domain name in `namespace: nats` (no `-stream` suffix) | `default-events` |
+| JetStream Name (`spec.name`) | `<STREAM>` (`UPPERCASE_SNAKE_CASE`, immutable) | `DEFAULT_EVENTS` |
+| Account Binding (`spec.account`) | Target NACK `Account` CR `metadata.name` (`<account>`) | `default` |
+| Tenant CRD File Path | `deploy/k8s/nack/tenants/<account>/streams/<stream>.yaml` | `deploy/k8s/nack/defaults/03-default-events.stream.yaml` |
 | Storage & Replication | `storage: file`, `replicas: 3` | `file`, `replicas: 3` |
 | Retention & Limits | Bounded `maxBytes`, `maxMsgs`, `maxAge` (`retention: limits`, `discard: old`) | `256MiB` (`268435456`), `10000`, `72h` |
 
@@ -22,7 +23,7 @@ Standard NACK and NATS-guided procedures for JetStream stream lifecycle operatio
 
 ### 2.1 Create
 
-Provisions a replicated (`R=3`) JetStream stream via a NACK `Stream` CRD inside an existing tenant account.
+Provisions a replicated (`R=3`) JetStream stream via a NACK `Stream` CRD inside an existing tenant account `<account>`.
 
 #### Pre-Check
 ```bash
@@ -33,7 +34,7 @@ Expected: Local repository clean and synced with target branch.
 ```bash
 kubectl get accounts -n nats
 ```
-Expected: Target NACK `Account` CR (e.g., `default-account`) shows `Ready=True`.
+Expected: Target NACK `Account` CR (e.g., `default`) shows `Ready=True`.
 
 ```bash
 nats --context nats-<account>-platform-user-ctx account info
@@ -46,29 +47,29 @@ nats --context nats-<account>-platform-user-ctx stream ls
 Expected: Confirm proposed `spec.subjects` do not overlap with any existing stream in the same account.
 
 #### Step 1: Create Stream Manifest
-Copy [deploy/k8s/nack/defaults/03-stream.yaml](../../deploy/k8s/nack/defaults/03-stream.yaml) and configure `metadata.name`, `metadata.namespace: nats`, `spec.name`, `spec.subjects`, `spec.account`, `storage: file`, `replicas: 3`, and bounded retention (`maxAge`, `maxMsgs`, `maxBytes`).
+Copy [deploy/k8s/nack/defaults/03-default-events.stream.yaml](../../deploy/k8s/nack/defaults/03-default-events.stream.yaml) to `deploy/k8s/nack/tenants/<account>/streams/<stream>.yaml` and set `metadata.name: <stream>`, `metadata.namespace: nats`, `spec.name: <STREAM>`, `spec.subjects`, `spec.account: <account>`, `storage: file`, `replicas: 3`, and bounded retention (`maxAge`, `maxMsgs`, `maxBytes`).
 
 #### Step 2: Dry-Run, Apply & Wait for NACK Reconciliation
 ```bash
-kubectl apply -n nats --dry-run=server -f <stream-manifest>.yaml
+kubectl apply -n nats --dry-run=server -f deploy/k8s/nack/tenants/<account>/streams/<stream>.yaml
 ```
 
 ```bash
-kubectl apply -n nats -f <stream-manifest>.yaml
+kubectl apply -n nats -f deploy/k8s/nack/tenants/<account>/streams/<stream>.yaml
 ```
 
 ```bash
-kubectl wait --for=condition=Ready stream/<cr-name> -n nats --timeout=60s
+kubectl wait --for=condition=Ready stream/<stream> -n nats --timeout=60s
 ```
 
 #### Verify
 ```bash
-kubectl get stream/<cr-name> -n nats
+kubectl get stream/<stream> -n nats
 ```
 Expected: `READY` status is `True`.
 
 ```bash
-nats --context nats-<account>-platform-user-ctx stream info <STREAM_NAME>
+nats --context nats-<account>-platform-user-ctx stream info <STREAM>
 ```
 Expected: `Storage: File`, `Replicas: 3`, all `3` broker replicas online with an elected leader, and subjects/limits matching the manifest.
 
@@ -78,9 +79,9 @@ kubectl logs -n nats deploy/nack --tail=20
 Expected: Clean reconciliation log with zero errors.
 
 #### Rollback
-Remove the newly created Stream CRD (note: deletes any test messages already published to `<STREAM_NAME>`):
+Remove the newly created Stream CRD (note: deletes any test messages already published to `<STREAM>`):
 ```bash
-kubectl delete -n nats -f <stream-manifest>.yaml --ignore-not-found
+kubectl delete -n nats -f deploy/k8s/nack/tenants/<account>/streams/<stream>.yaml --ignore-not-found
 ```
 
 ```bash
@@ -91,7 +92,7 @@ kubectl get streams -n nats
 
 ### 2.2 Update
 
-Modifies mutable stream configuration in the NACK `Stream` CRD manifest and reconciles via `kubectl apply`.
+Modifies mutable stream configuration in `deploy/k8s/nack/tenants/<account>/streams/<stream>.yaml` and reconciles via `kubectl apply`.
 
 #### Mutability Rules
 - **Mutable in-place**: `subjects`, `maxBytes`, `maxMsgs`, `maxAge`, `maxMsgsPerSubject`, `maxMsgSize`, `retention`, `discard`, `replicas`, `duplicateWindow`, `allowDirect`, `denyDelete`, `denyPurge`, `sealed`.
@@ -100,7 +101,7 @@ Modifies mutable stream configuration in the NACK `Stream` CRD manifest and reco
 
 #### Pre-Check
 ```bash
-nats --context nats-<account>-platform-user-ctx stream info <STREAM_NAME>
+nats --context nats-<account>-platform-user-ctx stream info <STREAM>
 ```
 Expected: Review current messages, bytes, replicas, and leader before editing limits.
 
@@ -110,23 +111,23 @@ nats --context nats-<account>-platform-user-ctx account info
 Expected: Confirm sufficient account `Max File` headroom if raising `maxBytes` or `replicas`.
 
 #### Apply Update
-Edit `<stream-manifest>.yaml`, commit to Git, validate, and apply:
+Edit `deploy/k8s/nack/tenants/<account>/streams/<stream>.yaml`, commit to Git, validate, and apply:
 
 ```bash
-kubectl apply -n nats --dry-run=server -f <stream-manifest>.yaml
+kubectl apply -n nats --dry-run=server -f deploy/k8s/nack/tenants/<account>/streams/<stream>.yaml
 ```
 
 ```bash
-kubectl apply -n nats -f <stream-manifest>.yaml
+kubectl apply -n nats -f deploy/k8s/nack/tenants/<account>/streams/<stream>.yaml
 ```
 
 ```bash
-kubectl wait --for=condition=Ready stream/<cr-name> -n nats --timeout=60s
+kubectl wait --for=condition=Ready stream/<stream> -n nats --timeout=60s
 ```
 
 #### Verify & Optional Runtime Actions
 ```bash
-nats --context nats-<account>-platform-user-ctx stream info <STREAM_NAME>
+nats --context nats-<account>-platform-user-ctx stream info <STREAM>
 ```
 Expected: Updated limits, subjects, or retention reflected cleanly.
 
@@ -137,25 +138,25 @@ Expected: Zero NACK reconciliation errors.
 
 Optional runtime stream maintenance (`Platform User`):
 ```bash
-nats --context nats-<account>-platform-user-ctx stream cluster step-down <STREAM_NAME>
+nats --context nats-<account>-platform-user-ctx stream cluster step-down <STREAM>
 ```
 
 ```bash
-nats --context nats-<account>-platform-user-ctx stream purge <STREAM_NAME> -f
+nats --context nats-<account>-platform-user-ctx stream purge <STREAM> -f
 ```
 
 #### Rollback
-Restore `<stream-manifest>.yaml` to the previous Git version and re-apply (messages already dropped by a tighter retention limit cannot be recovered without a prior backup):
+Restore `deploy/k8s/nack/tenants/<account>/streams/<stream>.yaml` to the previous Git version and re-apply (messages already purged by a tighter retention limit cannot be recovered in Phase 1):
 ```bash
-git checkout HEAD~1 -- <stream-manifest>.yaml
+git checkout HEAD~1 -- deploy/k8s/nack/tenants/<account>/streams/<stream>.yaml
 ```
 
 ```bash
-kubectl apply -n nats -f <stream-manifest>.yaml
+kubectl apply -n nats -f deploy/k8s/nack/tenants/<account>/streams/<stream>.yaml
 ```
 
 ```bash
-kubectl wait --for=condition=Ready stream/<cr-name> -n nats --timeout=60s
+kubectl wait --for=condition=Ready stream/<stream> -n nats --timeout=60s
 ```
 
 ---
@@ -166,48 +167,40 @@ Removes a stream cleanly via NACK CRD deletion. **Warning**: Deleting a `Stream`
 
 #### Pre-Check
 ```bash
-nats --context nats-<account>-platform-user-ctx consumer ls <STREAM_NAME>
+nats --context nats-<account>-platform-user-ctx consumer ls <STREAM>
 ```
-Expected: Identify all durable consumers attached to `<STREAM_NAME>` so their `Consumer` CRDs are deleted first.
+Expected: Identify all durable consumers attached to `<STREAM>` so their `Consumer` CRDs are deleted first.
 
 ```bash
-nats --context nats-<account>-platform-user-ctx stream info <STREAM_NAME>
+nats --context nats-<account>-platform-user-ctx stream info <STREAM>
 ```
-Expected: Confirm persisted messages can be deleted (or back up first):
-
-```bash
-nats --context nats-<account>-platform-user-ctx stream backup <STREAM_NAME> <backup-dir>
-```
+Expected: Confirm persisted messages can be permanently deleted (Phase 1 has no Backup/Restore; set `spec.preventDelete: true` to block accidental deletion).
 
 #### Step 1: Delete Dependent Consumer CRDs First
-Delete all NACK `Consumer` CRDs bound to `<STREAM_NAME>` ([Consumer Management](consumer.md#23-delete)).
+Delete all NACK `Consumer` CRDs bound to `<STREAM>` ([Consumer Management](consumer.md#23-delete)).
 
 #### Step 2: Delete Stream CRD
 ```bash
-kubectl delete -n nats -f <stream-manifest>.yaml
+kubectl delete -n nats -f deploy/k8s/nack/tenants/<account>/streams/<stream>.yaml
 ```
 
 #### Verify
 ```bash
 kubectl get streams -n nats
 ```
-Expected: `<cr-name>` no longer listed.
+Expected: `stream/<stream>` no longer listed.
 
 ```bash
 nats --context nats-<account>-platform-user-ctx stream ls
 ```
-Expected: `<STREAM_NAME>` no longer present in the account.
+Expected: `<STREAM>` no longer present in the account.
 
 #### Rollback
-If the stream was deleted unintentionally, recreate the Stream CRD from Git and restore persisted messages from the pre-delete backup (consumer cursors must also be recreated via [Consumer Create](consumer.md#21-create)):
+**Persisted messages cannot be rolled back once deleted** because Backup & Restore are deferred in Phase 1 ([Scope](../scope.md)). To re-create only an empty stream schema from Git, re-apply the YAML manifest (and re-create consumers via [Consumer Create](consumer.md#21-create)):
 ```bash
-kubectl apply -n nats -f <stream-manifest>.yaml
+kubectl apply -n nats -f deploy/k8s/nack/tenants/<account>/streams/<stream>.yaml
 ```
 
 ```bash
-kubectl wait --for=condition=Ready stream/<cr-name> -n nats --timeout=60s
-```
-
-```bash
-nats --context nats-<account>-platform-user-ctx stream restore <STREAM_NAME> <backup-dir>
+kubectl wait --for=condition=Ready stream/<stream> -n nats --timeout=60s
 ```

@@ -6,8 +6,8 @@
 #   Account:  DEFAULT
 #   User:     default-app-user
 #   Secret:   NATS_DEFAULT_APP_PASSWORD (nats-auth-secret[app-password])
-#   Stream:   DEFAULT_STREAM
-#   Consumer: default-consumer
+#   Stream:   DEFAULT_EVENTS
+#   Consumer: default-worker
 #
 # Ordered Diagnostics (fail-fast on lower-layer issues):
 #   Pre-Flight: Tooling/Creds -> TCP Reachability -> AuthN (RTT) -> Stream & Consumer Ready
@@ -15,7 +15,7 @@
 #   Guardrails: Denied Admin/Meta/Server/$SYS/Foreign-Subject checks
 #
 # Prerequisites:
-#   DEFAULT_STREAM and default-consumer must exist (applied via NACK CRDs in
+#   DEFAULT_EVENTS and default-worker must exist (applied via NACK CRDs in
 #   deploy/k8s/nack/defaults/ or ./scripts/enable-app-access.sh provision).
 #
 # Usage:
@@ -31,8 +31,8 @@ SECRET_NS="${NATS_NAMESPACE:-nats}"
 ENV_VAR_NAME="NATS_DEFAULT_APP_PASSWORD"
 SECRET_KEY="app-password"
 
-STREAM_NAME="DEFAULT_STREAM"
-CONSUMER_NAME="default-consumer"
+STREAM_NAME="DEFAULT_EVENTS"
+CONSUMER_NAME="default-worker"
 EVENT_SUBJECT="default.events"
 
 CTX_NAME="verify-app-ctx-$$"
@@ -195,7 +195,7 @@ fi
 if ! CONS_OUT="$(nats --context="$CTX_NAME" consumer info "$STREAM_NAME" "$CONSUMER_NAME" --timeout=4s 2>&1)"; then
   echo "  [FAIL] Layer 3 (JetStream Consumer): ${CONSUMER_NAME} unavailable on ${STREAM_NAME}." >&2
   echo "         -> $CONS_OUT" >&2
-  echo "         Hint: Apply deploy/k8s/nack/defaults/04-consumer.yaml or run ./scripts/enable-app-access.sh provision." >&2
+  echo "         Hint: Apply deploy/k8s/nack/defaults/04-default-worker.consumer.yaml or run ./scripts/enable-app-access.sh provision." >&2
   exit 1
 fi
 echo "  [PASS] Layer 3 (Prerequisites): ${STREAM_NAME} and ${CONSUMER_NAME} ready"

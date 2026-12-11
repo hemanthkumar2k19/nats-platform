@@ -18,7 +18,7 @@ Every command is separated into its own single-line copy block, with **inline Ro
 [Step 2] Deploy NATS (2.15.3), NACK (0.36.0), and NATS Surveyor (0.20.12)
    |
    v
-[Step 3] Apply default NACK CRDs (DEFAULT account -> DEFAULT_STREAM -> default-consumer)
+[Step 3] Apply default NACK CRDs (default Account -> default-events Stream -> default-worker Consumer)
    |
    v
 [Step 4] Configure NATS CLI contexts (sys-user, default-platform-user, default-app-user)
@@ -75,7 +75,7 @@ helm template nats-surveyor ./deploy/k8s/charts/surveyor-0.20.12.tgz -n nats -f 
 
 ## Step 1: Create Namespace & Auth Secrets
 
-Create namespace `nats` and populate `nats-auth-secret` (broker + Surveyor passwords), `default-platform-auth` (NACK `Account` CRD), and `default-app-auth` (workload sample secret). See [02-user-secret.yaml.example](../deploy/k8s/nack/defaults/02-user-secret.yaml.example) for declarative reference.
+Create namespace `nats` and populate `nats-auth-secret` (broker + Surveyor passwords), `default-platform-auth` (NACK `Account` CRD), and `default-app-auth` (workload sample secret). See [02-auth-secrets.yaml.example](../deploy/k8s/nack/defaults/02-auth-secrets.yaml.example) for declarative reference.
 
 ```bash
 kubectl create namespace nats
@@ -112,7 +112,7 @@ kubectl get secrets -n nats
 Expected: `nats-auth-secret`, `default-platform-auth`, and `default-app-auth` listed.
 
 #### Rollback (Step 1)
-If secret creation fails or passwords need to be regenerated before installing Helm charts:
+If secret creation fails before installing Helm charts, remove Secrets/namespace cleanly (**irreversible** once Secrets are deleted -- generate new passwords when retrying):
 ```bash
 kubectl delete secret nats-auth-secret default-platform-auth default-app-auth -n nats --ignore-not-found
 ```
@@ -152,7 +152,7 @@ kubectl get pods,pvc -n nats -o wide
 Expected: `3` `nats` pods (`2/2`), `1` `nack` pod (`1/1`), `1` `nats-surveyor` pod (`1/1`), and `3` `Bound` `300Gi` PVCs across distinct worker nodes.
 
 #### Rollback (Step 2)
-If initial deployment fails mid-way, uninstall partial Helm releases and remove PVCs/namespace cleanly before retrying:
+If initial deployment fails mid-way, uninstall partial Helm releases and remove PVCs/namespace cleanly before retrying (**irreversible** for any data on deleted PVCs/PVs and deleted Secrets):
 ```bash
 helm uninstall nats-surveyor nack nats -n nats --ignore-not-found
 ```
@@ -169,52 +169,52 @@ kubectl delete namespace nats --ignore-not-found
 
 ## Step 3: Provision Default Account, Stream & Consumer
 
-Apply the baseline NACK CRDs in dependency order (`Account` -> wait `Ready` -> `Stream` -> `Consumer`) so NACK creates `DEFAULT_STREAM` (`replicas: 3`, `default.*`) and durable pull consumer `default-consumer` (`default.events`).
+Apply the baseline NACK CRDs in dependency order (`Account` -> wait `Ready` -> `Stream` -> `Consumer`) so NACK creates `DEFAULT_EVENTS` (`replicas: 3`, `default.*`) and durable pull worker `default-worker` (`default.events`).
 
 ```bash
-kubectl apply -n nats -f deploy/k8s/nack/defaults/01-account.yaml
+kubectl apply -n nats -f deploy/k8s/nack/defaults/01-default.account.yaml
 ```
 
 ```bash
-kubectl wait --for=condition=Ready account/default-account -n nats --timeout=60s
+kubectl wait --for=condition=Ready account/default -n nats --timeout=60s
 ```
 
 ```bash
-kubectl apply -n nats -f deploy/k8s/nack/defaults/03-stream.yaml
+kubectl apply -n nats -f deploy/k8s/nack/defaults/03-default-events.stream.yaml
 ```
 
 ```bash
-kubectl wait --for=condition=Ready stream/default-stream -n nats --timeout=60s
+kubectl wait --for=condition=Ready stream/default-events -n nats --timeout=60s
 ```
 
 ```bash
-kubectl apply -n nats -f deploy/k8s/nack/defaults/04-consumer.yaml
+kubectl apply -n nats -f deploy/k8s/nack/defaults/04-default-worker.consumer.yaml
 ```
 
 ```bash
-kubectl wait --for=condition=Ready consumer/default-consumer -n nats --timeout=60s
+kubectl wait --for=condition=Ready consumer/default-worker -n nats --timeout=60s
 ```
 
-*(Note: For local/standalone testing without NACK CRDs, `./scripts/enable-app-access.sh provision` creates equivalent `DEFAULT_STREAM` and `default-consumer` resources via `nats` CLI. Never mix both when NACK `--control-loop` is active.)*
+*(Note: For local/standalone testing without NACK CRDs, `./scripts/enable-app-access.sh provision` creates equivalent `DEFAULT_EVENTS` and `default-worker` resources via `nats` CLI. Never mix both when NACK `--control-loop` is active.)*
 
 #### Verify
 ```bash
 kubectl get accounts,streams,consumers -n nats
 ```
-Expected: `default-account`, `default-stream`, and `default-consumer` all report `READY=True`.
+Expected: `account/default`, `stream/default-events`, and `consumer/default-worker` all report `READY=True`.
 
 #### Rollback (Step 3)
 Delete default CRDs in reverse dependency order (`Consumer -> Stream -> Account`):
 ```bash
-kubectl delete -n nats -f deploy/k8s/nack/defaults/04-consumer.yaml --ignore-not-found
+kubectl delete -n nats -f deploy/k8s/nack/defaults/04-default-worker.consumer.yaml --ignore-not-found
 ```
 
 ```bash
-kubectl delete -n nats -f deploy/k8s/nack/defaults/03-stream.yaml --ignore-not-found
+kubectl delete -n nats -f deploy/k8s/nack/defaults/03-default-events.stream.yaml --ignore-not-found
 ```
 
 ```bash
-kubectl delete -n nats -f deploy/k8s/nack/defaults/01-account.yaml --ignore-not-found
+kubectl delete -n nats -f deploy/k8s/nack/defaults/01-default.account.yaml --ignore-not-found
 ```
 
 ---
@@ -311,7 +311,7 @@ Expected: All `$SYS` server ping, cluster list, JetStream/account/connection rep
 ```
 Expected: Temp stream/consumer create, edit, message get, and denied guardrails (`ACCOUNT.PURGE`, `MSG.DELETE`, `META.>`, `SERVER.>`, `$SYS.>`, `orders.created`) pass (`Failed=0`).
 
-3. **Application least-privilege smoke + RBAC (`default-app-user`)** against `DEFAULT_STREAM` and `default-consumer`:
+3. **Application least-privilege smoke + RBAC (`default-app-user`)** against `DEFAULT_EVENTS` and `default-worker`:
 
 ```bash
 ./scripts/verify-app-access.sh
@@ -324,18 +324,18 @@ Expected: Core `default.verify.ping` req/reply, JetStream `default.events` publi
 
 ## Full Day-0 Teardown (Complete Rollback)
 
-If aborting a Day-0 install completely, remove resources in strict reverse order (`Consumer/Stream/Account CRDs -> Ingress -> Helm Releases -> PVCs/Secrets/Namespace -> CLI Contexts`):
+If aborting a Day-0 install completely, remove resources in strict reverse order (`Consumer/Stream/Account CRDs -> Ingress -> Helm Releases -> PVCs/Secrets/Namespace -> CLI Contexts`). **Warning**: This action is **permanent and non-rollbackable** once PVCs, PVs, and Secrets are deleted (Phase 1 has no Backup/Restore):
 
 ```bash
-kubectl delete -n nats -f deploy/k8s/nack/defaults/04-consumer.yaml --ignore-not-found
+kubectl delete -n nats -f deploy/k8s/nack/defaults/04-default-worker.consumer.yaml --ignore-not-found
 ```
 
 ```bash
-kubectl delete -n nats -f deploy/k8s/nack/defaults/03-stream.yaml --ignore-not-found
+kubectl delete -n nats -f deploy/k8s/nack/defaults/03-default-events.stream.yaml --ignore-not-found
 ```
 
 ```bash
-kubectl delete -n nats -f deploy/k8s/nack/defaults/01-account.yaml --ignore-not-found
+kubectl delete -n nats -f deploy/k8s/nack/defaults/01-default.account.yaml --ignore-not-found
 ```
 
 ```bash

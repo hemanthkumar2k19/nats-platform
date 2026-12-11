@@ -28,10 +28,10 @@ Standard Helm values and Kubernetes manifests for running a 3-node **NATS JetStr
         |   |-- dev-values/
         |   |   `-- nack-values.yaml              # NACK controller (--control-loop, --sync-interval=15s)
         |   `-- defaults/                         # Default reference & initial smoke-test resources
-        |       |-- 01-account.yaml               # Default Account CRD (DEFAULT -> default-platform-auth)
-        |       |-- 02-user-secret.yaml.example   # Example Secret manifests (3-tier auth secrets)
-        |       |-- 03-stream.yaml                # DEFAULT_STREAM JetStream stream (replicas: 3)
-        |       `-- 04-consumer.yaml              # default-consumer durable pull consumer
+        |       |-- 01-default.account.yaml       # Default Account CRD (DEFAULT -> default-platform-auth)
+        |       |-- 02-auth-secrets.yaml.example  # Example Secret manifests (3-tier auth secrets)
+        |       |-- 03-default-events.stream.yaml # DEFAULT_EVENTS JetStream stream (replicas: 3)
+        |       `-- 04-default-worker.consumer.yaml # default-worker durable pull consumer
         `-- nats-surveyor/
             `-- dev-values/
                 `-- nats-surveyor-values.yaml     # NATS Surveyor Prometheus exporter ($SYS metrics)
@@ -66,10 +66,10 @@ Standard Helm values and Kubernetes manifests for running a 3-node **NATS JetStr
 
 ## AuthN/AuthZ & Default Resource Model
 
-Passwords are kept out of Helm values and injected from Kubernetes Secrets (`nats-auth-secret` for NATS + Surveyor; `default-platform-auth` for NACK `Account` reconciliation; `default-app-auth` for workloads -- see [deploy/k8s/nack/defaults/02-user-secret.yaml.example](deploy/k8s/nack/defaults/02-user-secret.yaml.example)).
+Passwords are kept out of Helm values and injected from Kubernetes Secrets (`nats-auth-secret` for NATS + Surveyor; `default-platform-auth` for NACK `Account` reconciliation; `default-app-auth` for workloads -- see [deploy/k8s/nack/defaults/02-auth-secrets.yaml.example](deploy/k8s/nack/defaults/02-auth-secrets.yaml.example)).
 
 - **`$SYS` Account (`sys-user`)**: Cluster diagnostics, Raft/JetStream meta operations (`$JS.API.META.>`, `$JS.API.SERVER.>`), and NATS Surveyor `$SYS` polling.
 - **`DEFAULT` Account**: Bounded tenant quota (`max_streams: 10`, `max_consumers: 50`) shared by two roles:
-  - `default-platform-user`: Tenant JetStream control plane (`$JS.API.STREAM.>`, `$JS.API.CONSUMER.>`, `$JS.API.ACCOUNT.>`, `$JS.API.INFO`), explicitly denying `$JS.API.ACCOUNT.PURGE`, `$JS.API.STREAM.MSG.DELETE.>`, `$JS.API.META.>`, `$JS.API.SERVER.>`, and `$SYS.>`. Used by NACK via [deploy/k8s/nack/defaults/01-account.yaml](deploy/k8s/nack/defaults/01-account.yaml).
-  - `default-app-user`: Least-privilege data plane scoped to `default.>`, `DEFAULT_STREAM`, and durable pull consumer `default-consumer` (`_INBOX.>` replies), denying all stream/consumer/account mutations and `$SYS.>`.
-- **Default Reference CRDs**: [deploy/k8s/nack/defaults/03-stream.yaml](deploy/k8s/nack/defaults/03-stream.yaml) (`DEFAULT_STREAM`, `replicas: 3`, `default.*`) and [deploy/k8s/nack/defaults/04-consumer.yaml](deploy/k8s/nack/defaults/04-consumer.yaml) (`default-consumer`, `default.events`) serve as both initial smoke-test resources and templates for onboarding new tenants.
+  - `default-platform-user`: Tenant JetStream control plane (`$JS.API.STREAM.>`, `$JS.API.CONSUMER.>`, `$JS.API.ACCOUNT.>`, `$JS.API.INFO`), explicitly denying `$JS.API.ACCOUNT.PURGE`, `$JS.API.STREAM.MSG.DELETE.>`, `$JS.API.META.>`, `$JS.API.SERVER.>`, and `$SYS.>`. Used by NACK via [deploy/k8s/nack/defaults/01-default.account.yaml](deploy/k8s/nack/defaults/01-default.account.yaml).
+  - `default-app-user`: Least-privilege data plane scoped to `default.>`, `DEFAULT_EVENTS`, and durable pull worker `default-worker` (`_INBOX.>` replies), denying all stream/consumer/account mutations and `$SYS.>`.
+- **Default Reference CRDs**: [deploy/k8s/nack/defaults/03-default-events.stream.yaml](deploy/k8s/nack/defaults/03-default-events.stream.yaml) (`DEFAULT_EVENTS`, `replicas: 3`, `default.*`) and [deploy/k8s/nack/defaults/04-default-worker.consumer.yaml](deploy/k8s/nack/defaults/04-default-worker.consumer.yaml) (`default-worker`, `default.events`) serve as both initial smoke-test resources and templates for onboarding new tenants (`deploy/k8s/nack/tenants/<account>/`).

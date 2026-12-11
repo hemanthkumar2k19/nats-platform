@@ -11,7 +11,7 @@
 #   Pre-Flight: Tooling/Creds -> TCP Reachability -> AuthN (RTT) -> JS Account API
 #   Smoke Test: Temp Stream Create -> Info -> Edit -> Publish -> Msg Get -> Consumer Create/Info
 #   Guardrails: Denied APIs ($JS.API.ACCOUNT.PURGE, MSG.DELETE, META, SERVER, $SYS, orders.>)
-#   Cleanup:    Purge & delete isolated temp stream (DEFAULT_STREAM left untouched)
+#   Cleanup:    Purge & delete isolated temp stream (DEFAULT_EVENTS left untouched)
 #
 # Usage:
 #   NATS_DEFAULT_PLATFORM_PASSWORD=<pwd> ./scripts/verify-platform-access.sh
