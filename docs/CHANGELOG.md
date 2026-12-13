@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-13
+
+### Added
+- Added `Component / Build Type` column to both `Wave 1` and `Wave 2` tables in `docs/scope.md`, mapping every capability to off-the-shelf CNCF tools (`ArgoCD`/`Flux`, `cert-manager`), `nats-platform-operator` (K8s Operator), `nats-platform-portal` (Web/API + DB), `nats-platform-workers` (`dlq`/`archiver`), and `nats-platform-sdk` (Client Libraries), including the Field-Level DEK vs Claim-Check payload encryption strategy.
+- Added the `Target Platform Architecture (Phase 2+)` capability matrix (`Capability | Limitations of NATS | Design Proposed`) to `docs/scope.md` covering Backup/Restore, Tiered Storage + S2 Compression, NKey+JWT Resolver, TLS/Encryption, Subject/Consumer Registry, Message Contracts, Golden SDKs, DLQ/Redrive, OTel Tracing, Self-Service + OPA Policy, Developer Console, and FinOps Metering.
+
+### Changed
+- Renamed `Target Platform Architecture` -> `Target Solution Architecture (Phase 2+)` in `docs/scope.md`, split target capabilities into **Wave 1: Phase 2 -- Automation & Governance** (GitOps PR workflows, custom Security Controller managing `NATSAccount`/`NATSUser` CRDs with `NKey + JWT`, Policy-as-Code/Admission Gate, `cert-manager` TLS/mTLS, Backup/Restore Controller, Tiered Storage + S2 Compression) and **Wave 2: Platformisation of the Solution** (Registry, Message Contracts, Golden SDKs, DLQ/Redrive, Payload Security, Self-Service Developer Portal/Console, FinOps; omitting OTel tracing), and aligned the Phase 2 matrix rows accordingly.
+- Aligned `Phase 2` cells in `docs/scope.md` (`Cluster Topology`, `JetStream Replication`, `Disaster Recovery`) to lock single-cluster topology (`multi-cluster / Gateway / Leafnode excluded`) consistently across the document.
+
 ## 2026-12-11
 
 ### Added
