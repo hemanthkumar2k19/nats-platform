@@ -23,7 +23,7 @@ Master index for SRE and Platform Engineers designing, validating, and governing
 | Document | Audience / Purpose |
 | --- | --- |
 | [Phase 1 vs Phase 2 Scope](../scope.md) | Authoritative Phase 1 vs Phase 2 enablement matrix, plaintext VPC boundary, and manual provisioning scope. |
-| [Application Onboarding Guide](../app-guides/onboarding/overview.md) | App Team journey overview, per-resource intake tables (Account, User, Stream, Consumer), and Handoff contract. |
+| [Application Developer & Onboarding Guides](../app-guides/overview.md) | App Team platform hub ([Overview](../app-guides/overview.md), [Local Setup](../app-guides/local-setup.md), [Client Setup](../app-guides/client-setup.md), [Consumer Guide](../app-guides/consumer-guide.md)) and [Onboarding Intake](../app-guides/onboarding/overview.md). |
 | [Day-0 Installation Guide](../installation.md) | Step-by-step Day-0 setup, default CRDs, NLB CLI setup, Smoke + RBAC scripts, and Rollbacks. |
 | [Deployment Architecture](../deployment.md) | Topology diagram, Kubernetes object inventory, firewall/network matrix, and pinned versions. |
 | [CSP Resource Requirements & Sizing](../resources.md) | EKS/GKE node/disk specs and mathematical capacity model. |

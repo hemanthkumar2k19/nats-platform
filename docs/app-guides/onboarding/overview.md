@@ -1,6 +1,6 @@
 # Application Onboarding Guide
 
-Phase 1 onboarding operates as a request-driven, SRE-fulfilled workflow (Application Onboarding: Request Intake, Platform Validations: Manual Review, GitOps: N/A, Self-Service: Not Available; see [Scope](../../scope.md)).
+Phase 1 onboarding operates as a request-driven, SRE-fulfilled workflow (Application Onboarding: Request Intake, Platform Validations: Manual Review, GitOps: N/A, Self-Service: Not Available; see [Scope](../../scope.md) and [Application Developer Guide](../overview.md)).
 
 Application Teams use these request forms to submit Create, Update, and Delete changes across NATS resources, and verify connectivity after Platform SRE completes provisioning.
 
@@ -15,7 +15,7 @@ Application Teams use these request forms to submit Create, Update, and Delete c
 | Stage 2 | Stream Onboarding | [Stream Intake](stream-intake.md) (STR-01..03) | Needed before Consumers when JetStream persistence is required and no existing compatible Stream can be reused. |
 | Stage 3 | Consumer Onboarding | [Consumer Intake](consumer-intake.md) (CON-01..03) | Required per microservice worker pool consuming from a Stream (Durable Pull only). |
 | Stage 4 | User & Subject ACL Onboarding | [User Intake](user-intake.md) (USR-01..04) | Required per microservice for credentials, Kubernetes Secret delivery, and publish/subscribe/consumer permissions. Core NATS services stop here. |
-| Stage 5 | Handoff & App Startup Verification | Post-provisioning handoff | App Team verifies Secret mount, connection, publish/pull permissions, and broker reconnect handling. |
+| Stage 5 | Handoff & App Startup Verification | [Client Setup](../client-setup.md) & [Consumer Guide](../consumer-guide.md) | App Team verifies Secret mount, platform client options, publish/pull permissions, and LDM reconnect handling. |
 
 ---
 
@@ -64,7 +64,7 @@ Once provisioning completes, Platform SRE replies on your request ticket with:
 
 ### Before Closing the Request, Confirm in App Dev
 
-1. Service mounts Secret <service>-app-auth and connects over plaintext nats:// using username/password authentication.
-2. Service handles single-broker restarts (Lame Duck Mode reconnects) cleanly without terminating permanently.
-3. Publishing and durable pull acknowledgements (Ack / Nak) succeed with zero permissions violations.
+1. Service mounts Secret `<service>-app-auth` and connects per [Client Setup Guide](../client-setup.md) (plaintext `nats://`, username/password, `AllowReconnect: true`).
+2. Service handles single-broker restarts (Lame Duck Mode reconnects) cleanly and drains on `SIGTERM`.
+3. Publishing and durable pull acknowledgements (`Ack` / `Nak` / `Term`) per [Consumer Guide](../consumer-guide.md) succeed with zero permissions violations.
 4. No application code calls stream creation, consumer creation, ordered consumer, or stream/consumer discovery APIs.
