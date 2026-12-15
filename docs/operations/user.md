@@ -16,7 +16,7 @@ Standard Helm, Kubernetes Secret, and NATS-guided procedures for user lifecycle 
 | **Platform User** | `<account>-platform-user` | `nats-auth-secret` + `<account>-platform-auth` | `nats-<account>-platform-user-ctx` |
 | **Application User** | `<account>-app-user` or `<service>-app-user` | `nats-auth-secret` + `<service>-app-auth` | `nats-<username>-ctx` |
 
-**Policy Guardrails** (from [User & Permissions Standards](../platform-guides/user.md#3-guidelines--guardrails)):
+**Policy Guardrails** (from [User & Permissions Standards](../platform-guides/user.md#2-sre-provisioning-workflow--guardrails)):
 - **Management APIs + approved business topics only**: Never grant `>` wildcard publish/subscribe across all subjects.
 - **Durable NACK consumers only**: Deny `$JS.API.CONSUMER.CREATE.>` for all Application Users (no ephemeral or `OrderedConsumer` patterns).
 - **Mandatory `deny` blocks**: Explicit `deny` overrides are required on both Platform Users and Application Users.
@@ -72,7 +72,7 @@ Add the password environment variable under `container.env`:
           key: <username>-password
 ```
 
-Add the user definition under `config.merge.accounts.<ACCOUNT>.users` using the matching profile from [User & Permissions Standards](../platform-guides/user.md#6-permission-profiles-reference):
+Add the user definition under `config.merge.accounts.<ACCOUNT>.users` using the matching profile from [User & Permissions Standards](../platform-guides/user.md#4-permission-profiles-reference):
 
 - **Option 1 -- Platform User (`<account>-platform-user`, for NACK `Account` CRD & SRE tenant ops)**:
 

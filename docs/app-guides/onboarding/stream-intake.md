@@ -2,7 +2,7 @@
 
 Use these request tables to create, modify, or delete a JetStream Stream (persistence boundary). Shared fields use the same Field ID across all Stream forms (for example, F1 is Account Name, F2 is Stream Name, and F4 is Captured Subject Filters).
 
-> **Reuse Existing Stream First:** Share an existing compatible Stream in your Account by default and attach a new Durable Consumer for your service (CON-01). Request a new Stream only when your workload requires distinct retention bounds, high-volume isolation, or separate purge/lifecycle blast radius (see [Stream Platform Standards](../../platform-guides/stream.md#22-reuse-vs-create-decision-criteria)). Ensure F4 subjects follow [Subject Design & Platform Standards](../../platform-guides/subject.md).
+> **Reuse Existing Stream First:** Share an existing compatible Stream in your Account by default and attach a new Durable Consumer for your service (CON-01). Request a new Stream only when your workload requires distinct retention bounds, high-volume isolation, or separate purge/lifecycle blast radius (see [Stream Platform Standards](../../platform-guides/stream.md#12-reuse-vs-create-decision-criteria)). Ensure F4 subjects follow [Subject Design & Platform Standards](../../platform-guides/subject.md).
 
 ---
 

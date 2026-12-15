@@ -10,7 +10,7 @@
 ### Changed
 - Fixed end-to-end onboarding dependency logic across `onboarding/overview.md` and `platform-guides/{user,consumer}.md` (`Stream -> Consumer -> App User` for new consuming services or `Consumer -> User ACL Update` via `SIGHUP` for existing users, plus workload-namespace Secret delivery clarity in `platform-guides/user.md` and `maxDeliver`/`backoff` alignment in `consumer.md`).
 - Absorbed Stream Boundary design principles, Reuse vs Create decision criteria, and anti-patterns from `old-version-docs/stream-design.md` into `docs/platform-guides/stream.md` (`2.1`-`2.3`) and linked the criteria from `docs/app-guides/onboarding/stream-intake.md`.
-- Standardized formatting across all `8` files in `docs/platform-guides/` and all `5` files in `docs/app-guides/onboarding/` for Confluence readiness (`0` code fences across both folders, `0` backticks across `app-guides/`, and backticks restricted strictly to technical syntax/YAML keys/ACL patterns/CLI commands in `platform-guides/`).
+- Compacted all `8` guides in `docs/platform-guides/` into a uniform, zero-duplication `3`-section structure (`1. Standards & Form-to-YAML Mapping`, `2. SRE Provisioning Workflow & Guardrails`, `3. Phase 1 Scope Boundary`, plus `4. Permission Profiles Reference` in `user.md`), eliminating separate overlapping naming/standard/workflow tables while preserving exact `F1..` Field ID parity and updating cross-links (`stream-intake.md`, `operations/user.md`).
 - Renumbered `user.md` Permission Profiles subsections from `5.1-5.3` to `6.1-6.3` under `## 6. Permission Profiles Reference` and repaired cross-links across `docs/scope.md`, `docs/deployment.md`, `docs/operations/{overview,user}.md`, and `docs/platform-guides/`.
 
 ### Removed

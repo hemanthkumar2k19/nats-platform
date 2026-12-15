@@ -1,6 +1,6 @@
 # NATS Platform Standards Overview
 
-Master index for SRE and Platform Engineers designing, validating, and governing NATS resources in Phase 1. Tenant-onboarded guides (Account, Subject, User, Stream, Consumer) follow a uniform layout: **1. Naming, Manifests & Ownership**, **2. Phase 1 Design Standards & Validations**, **3. Guidelines & Guardrails**, **4. SRE Onboarding Review & Provisioning Workflow**, and **5. Phase 1 Scope Boundary** (plus **6. Permission Profiles Reference** in `user.md`). Platform-internal infrastructure guides (Cluster, Server) follow Sections 1-4 directly. Paired with Day-0 setup in [Installation Guide](../installation.md) and Day-2 SOPs in [Operations Overview](../operations/overview.md).
+Master index for SRE and Platform Engineers designing, validating, and governing NATS resources in Phase 1. Tenant-onboarded guides (Account, Subject, User, Stream, Consumer) follow one zero-duplication 3-section layout: **1. Standards & Form-to-YAML Mapping**, **2. SRE Provisioning Workflow & Guardrails**, and **3. Phase 1 Scope Boundary** (plus **4. Permission Profiles Reference** in `user.md`). Platform-internal guides (Cluster, Server) follow the same 3-section structure without App intake forms. Paired with Day-0 setup in [Installation Guide](../installation.md) and Day-2 SOPs in [Operations Overview](../operations/overview.md).
 
 ---
 
@@ -34,10 +34,5 @@ Master index for SRE and Platform Engineers designing, validating, and governing
 
 ## 3. Evolution Path & References
 
-- **Phase 1 vs Phase 2 Delivery:** See [Scope](../scope.md) for the full Phase 1 (single 3-node cluster, manual Platform provisioning from request forms, static secrets, plaintext VPC, no Backup/DR/GitOps/Self-Service) vs Phase 2+ roadmap (Wave 1 GitOps + `NKey`+JWT Security Controller + OPA + TLS/mTLS + Backup/Tiering; Wave 2 Portal + Registry + Golden SDKs + DLQ + FinOps).
-- **NATS Server Configuration & Limits:** https://docs.nats.io/running-a-nats-service/configuration
-- **JetStream Resource Management:** https://docs.nats.io/running-a-nats-service/configuration/resource_management
-- **NATS Lame Duck Mode:** https://docs.nats.io/running-a-nats-service/nats_admin/lame_duck_mode
-- **Synadia JetStream Memory Usage Patterns:** https://www.synadia.com/blog/nats-jetstream-high-ram-usage
-- **Go Runtime `GOMEMLIMIT`:** https://pkg.go.dev/runtime
-- **Empirical Benchmark Model:** [infra_calc.html](../../infra_calc.html)
+- **Phase 1 vs Phase 2 Delivery:** See [Scope](../scope.md) for Phase 1 (single 3-node cluster, manual Platform provisioning from request forms, static secrets, plaintext VPC, no Backup/DR/GitOps/Self-Service) vs Phase 2+ roadmap (Wave 1 GitOps + `NKey`+JWT Security Controller + OPA + TLS/mTLS + Backup/Tiering; Wave 2 Portal + Registry + Golden SDKs + DLQ + FinOps).
+- **Official References:** [NATS Server Config](https://docs.nats.io/running-a-nats-service/configuration) | [JetStream Resource Management](https://docs.nats.io/running-a-nats-service/configuration/resource_management) | [Lame Duck Mode](https://docs.nats.io/running-a-nats-service/nats_admin/lame_duck_mode) | [Synadia JetStream Memory Patterns](https://www.synadia.com/blog/nats-jetstream-high-ram-usage) | [Go `GOMEMLIMIT`](https://pkg.go.dev/runtime) | [CSP Sizing](../resources.md)
