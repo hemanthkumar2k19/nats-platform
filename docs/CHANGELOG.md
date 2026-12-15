@@ -1,5 +1,21 @@
 # Changelog
 
+## 2026-12-15
+
+### Added
+- Created dedicated [docs/platform-guides/subject.md](platform-guides/subject.md) as the single unified Subject Design & Platform Standards guide for both Application Teams and Platform SRE (`1..5` layout combining `<domain>.<entity>.<action>[.<detail>][.v<major>]` hierarchy, wildcard scoping, versioning policy, anti-patterns, compliant/non-compliant examples, and onboarding enforcement matrix from `old-version-docs/subject-guide.md`) and cross-referenced it across `user.md`, `stream.md`, `consumer.md`, and `docs/app-guides/onboarding/`.
+- Standardized the full Application Onboarding suite under `docs/app-guides/onboarding/` (`overview.md`, `account-intake.md`, `user-intake.md`, `stream-intake.md`, `consumer-intake.md`) as Confluence-ready pure Markdown tables (`0` backticks, `0` code fences, tool-agnostic) with Form IDs (`ACC-01..03`, `USR-01..04`, `STR-01..03`, `CON-01..03`) and persistent per-resource Field IDs (`F1..`).
+- Added 1-to-1 SRE Form-to-YAML/CRD translation matrices (`4.1 Pre-Approval Gate`, `4.2 Translation Matrix`, `4.3 Fulfillment Execution`) in `docs/platform-guides/{account,subject,user,stream,consumer}.md` connecting every form field directly to `nats-values.yaml`, Kubernetes Secrets, and NACK CRDs (`Account`, `Stream`, `Consumer`).
+
+### Changed
+- Fixed end-to-end onboarding dependency logic across `onboarding/overview.md` and `platform-guides/{user,consumer}.md` (`Stream -> Consumer -> App User` for new consuming services or `Consumer -> User ACL Update` via `SIGHUP` for existing users, plus workload-namespace Secret delivery clarity in `platform-guides/user.md` and `maxDeliver`/`backoff` alignment in `consumer.md`).
+- Absorbed Stream Boundary design principles, Reuse vs Create decision criteria, and anti-patterns from `old-version-docs/stream-design.md` into `docs/platform-guides/stream.md` (`2.1`-`2.3`) and linked the criteria from `docs/app-guides/onboarding/stream-intake.md`.
+- Standardized formatting across all `8` files in `docs/platform-guides/` and all `5` files in `docs/app-guides/onboarding/` for Confluence readiness (`0` code fences across both folders, `0` backticks across `app-guides/`, and backticks restricted strictly to technical syntax/YAML keys/ACL patterns/CLI commands in `platform-guides/`).
+- Renumbered `user.md` Permission Profiles subsections from `5.1-5.3` to `6.1-6.3` under `## 6. Permission Profiles Reference` and repaired cross-links across `docs/scope.md`, `docs/deployment.md`, `docs/operations/{overview,user}.md`, and `docs/platform-guides/`.
+
+### Removed
+- Removed monolithic `docs/app-guides/onboarding.md`, splitting App Team intake/verification from Platform SRE review/provisioning.
+
 ## 2026-12-13
 
 ### Added

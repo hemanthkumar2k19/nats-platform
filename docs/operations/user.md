@@ -72,7 +72,7 @@ Add the password environment variable under `container.env`:
           key: <username>-password
 ```
 
-Add the user definition under `config.merge.accounts.<ACCOUNT>.users` using the matching profile from [User & Permissions Standards](../platform-guides/user.md#5-permission-profiles-reference):
+Add the user definition under `config.merge.accounts.<ACCOUNT>.users` using the matching profile from [User & Permissions Standards](../platform-guides/user.md#6-permission-profiles-reference):
 
 - **Option 1 -- Platform User (`<account>-platform-user`, for NACK `Account` CRD & SRE tenant ops)**:
 

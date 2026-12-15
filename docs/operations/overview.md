@@ -2,7 +2,7 @@
 
 Standard Operating Procedures (SOP) for SRE and Platform Engineers operating the **NATS JetStream (`R=3`)** cluster and helper components (`namespace: nats`). Underlying Kubernetes worker node lifecycle (node provisioning, cordoning, OS patching) belongs to Kubernetes infrastructure management and is out of scope for these NATS SOPs.
 
-- **Scope & Operating Model**: See [Phase 1 vs Phase 2 Scope](../scope.md) (`GitOps = N/A`, `Backup/Restore = Deferred`, `DR = Not in Scope`, `Encryption = Disabled`) and [Application Onboarding & Review Guide](../onboarding.md) (Jira intake + manual review).
+- **Scope & Operating Model**: See [Phase 1 vs Phase 2 Scope](../scope.md) (`GitOps = N/A`, `Backup/Restore = Deferred`, `DR = Not in Scope`, `Encryption = Disabled`) and [Application Onboarding Guide](../app-guides/onboarding/overview.md) (Jira intake + manual SRE review).
 - **Day-0 Initial Setup, Default Resources & Smoke Verification**: Use the dedicated [Installation Guide](../installation.md) (`Namespace/Secrets` -> `Helm deploy` -> `Default NACK CRDs` -> `CLI contexts` -> `./scripts/verify-*.sh` -> `Rollbacks`).
 - **Day-2 Ongoing Operations**: Use the SOPs below (executed manually from Git-tracked manifests, `one command per copy block` with inline `Rollback` steps or irreversibility notes). For live issues, see [Phase 1 Incident Triage](troubleshooting.md).
 
