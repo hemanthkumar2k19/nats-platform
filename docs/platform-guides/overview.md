@@ -1,6 +1,6 @@
 # NATS Platform Standards Overview
 
-Master index for SRE and Platform Engineers designing, validating, and governing NATS resources in Phase 1. Tenant-onboarded guides (Account, Subject, User, Stream, Consumer) follow one zero-duplication 3-section layout: **1. Standards & Form-to-YAML Mapping**, **2. SRE Provisioning Workflow & Guardrails**, and **3. Phase 1 Scope Boundary** (plus **4. Permission Profiles Reference** in `user.md`). Platform-internal guides (Cluster, Server) follow the same 3-section structure without App intake forms. Paired with Day-0 setup in [Installation Guide](../installation.md) and Day-2 SOPs in [Operations Overview](../operations/overview.md).
+Master index for SRE and Platform Engineers designing, validating, and governing NATS resources in Phase 1. Tenant-onboarded guides (Account, Subject, User, Stream, Consumer) follow one zero-duplication 3-section layout: **1. Standards & Form-to-YAML Mapping** (with separate Target File and Target Field columns), **2. SRE Onboarding Review & Trigger Routing** (`2.1 Pre-Approval Guardrails` and `2.2 Action Routing & Handoff`), and **3. Phase 1 Scope Boundary** (plus **4. Permission Profiles Reference** in `user.md`). Platform-internal guides (Cluster, Server) follow the same 3-section structure without App intake forms. Runtime CLI execution steps live strictly in [Operations Overview](../operations/overview.md) and Day-0 setup in [Installation Guide](../installation.md).
 
 ---
 

@@ -16,7 +16,7 @@ Standard Helm, Kubernetes Secret, and NATS-guided procedures for user lifecycle 
 | **Platform User** | `<account>-platform-user` | `nats-auth-secret` + `<account>-platform-auth` | `nats-<account>-platform-user-ctx` |
 | **Application User** | `<account>-app-user` or `<service>-app-user` | `nats-auth-secret` + `<service>-app-auth` | `nats-<username>-ctx` |
 
-**Policy Guardrails** (from [User & Permissions Standards](../platform-guides/user.md#2-sre-provisioning-workflow--guardrails)):
+**Policy Guardrails** (from [User & Permissions Standards](../platform-guides/user.md#21-pre-approval-guardrails)):
 - **Management APIs + approved business topics only**: Never grant `>` wildcard publish/subscribe across all subjects.
 - **Durable NACK consumers only**: Deny `$JS.API.CONSUMER.CREATE.>` for all Application Users (no ephemeral or `OrderedConsumer` patterns).
 - **Mandatory `deny` blocks**: Explicit `deny` overrides are required on both Platform Users and Application Users.
@@ -59,7 +59,10 @@ kubectl patch secret nats-auth-secret -n nats -p '{"stringData":{"<username>-pas
 ```bash
 kubectl create secret generic <role-auth-secret> -n nats --from-literal=user="<username>" --from-literal=password="${NATS_NEW_USER_PASSWORD}"
 ```
-*(Use `<account>-platform-auth` for a Platform User, or `<account>-app-auth` / `<service>-app-auth` for an Application User per naming convention.)*
+*(Use `<account>-platform-auth` for a Platform User, or `<account>-app-auth` / `<service>-app-auth` for an Application User per naming convention. For Application Users running outside namespace `nats`, also create `<service>-app-auth` in the target workload namespace from `USR-01` F4:)*
+```bash
+kubectl create secret generic <service>-app-auth -n <workload-namespace> --from-literal=user="<username>" --from-literal=password="${NATS_NEW_USER_PASSWORD}"
+```
 
 #### Step 2: Update `deploy/k8s/nats/dev-values/nats-values.yaml` & Deploy
 Add the password environment variable under `container.env`:
@@ -240,7 +243,10 @@ Use when adding approved business topics, binding a new SRE-provisioned `<STREAM
    ```bash
    kubectl patch secret <role-auth-secret> -n nats -p '{"stringData":{"password":"'"${NATS_ROTATED_PASSWORD}"'"}}'
    ```
-   *(Skip `<role-auth-secret>` if rotating `sys-user`, which only uses `nats-auth-secret/sys-password`.)*
+   *(Skip `<role-auth-secret>` if rotating `sys-user`, which only uses `nats-auth-secret/sys-password`. If rotating an Application User deployed outside namespace `nats`, also patch `<service>-app-auth` in `<workload-namespace>`:)*
+   ```bash
+   kubectl patch secret <service>-app-auth -n <workload-namespace> -p '{"stringData":{"password":"'"${NATS_ROTATED_PASSWORD}"'"}}'
+   ```
 
 2. Step down JetStream meta-leader and roll the NATS StatefulSet sequentially (`PDB maxUnavailable: 1` + LDM `10s+30s`):
    ```bash
@@ -279,6 +285,10 @@ Use when adding approved business topics, binding a new SRE-provisioned `<STREAM
    kubectl patch secret <role-auth-secret> -n nats -p '{"stringData":{"password":"<old-password>"}}'
    ```
    ```bash
+   kubectl patch secret <service>-app-auth -n <workload-namespace> -p '{"stringData":{"password":"<old-password>"}}'
+   ```
+   *(Skip `<workload-namespace>` if not an Application User running outside namespace `nats`.)*
+   ```bash
    kubectl rollout restart sts/nats -n nats
    ```
 
@@ -310,6 +320,10 @@ Delete the standalone role Secret, remove the key from `nats-auth-secret`, and r
 
 ```bash
 kubectl delete secret <role-auth-secret> -n nats
+```
+*(For Application Users deployed outside namespace `nats`, also delete the workload Secret:)*
+```bash
+kubectl delete secret <service>-app-auth -n <workload-namespace> --ignore-not-found
 ```
 
 ```bash

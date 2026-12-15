@@ -10,40 +10,48 @@ SRE standards for Authentication (AuthN) and Subject-Based Access Control (AuthZ
 
 ### Roles & Ownership
 
-| Role Type | Account & Naming | Secret & CLI Context | Responsibility |
+| Role Type | Target Account | Naming Convention | Responsibility |
 | --- | --- | --- | --- |
-| System User | `$SYS` -> `sys-user` | Secret/nats-auth-secret (`sys-password`), nats-sys-user-ctx | SRE & Surveyor cluster health, `$SYS.>` metrics, meta/server ops |
-| Platform User | Tenant -> `<account>-platform-user` | nats-auth-secret + `<account>-platform-auth`, nats-`<account>`-platform-user-ctx | NACK Account CR & SRE tenant Stream/Consumer lifecycle |
-| Application User | Tenant -> `<service>-app-user` (or `<account>-app-user`) | nats-auth-secret + `<service>-app-auth`, nats-`<username>`-ctx | App publish, durable pull/ACK, INFO/DIRECT.GET on approved subjects |
+| System User | `$SYS` | `sys-user` | SRE & Surveyor cluster health, `$SYS.>` telemetry, meta/server ops |
+| Platform User | Tenant (`DEFAULT`, `<ACCOUNT>`) | `<account>-platform-user` | NACK Account CR and SRE tenant Stream/Consumer lifecycle |
+| Application User | Tenant (`DEFAULT`, `<ACCOUNT>`) | `<service>-app-user` (or `<account>-app-user`) | App publish, durable pull/ACK, INFO/DIRECT.GET on approved subjects |
 
 ### Form-to-YAML & Secret Translation (USR-01..04)
 
 Triggered by [User Onboarding Intake](../app-guides/onboarding/user-intake.md) (USR-01 Create, USR-02 Update ACLs, USR-03 Rotate Password, USR-04 Delete):
 
-| Intake Ref & Field | Target YAML / Secret Field | Naming, Validation & SRE Rule |
-| --- | --- | --- |
-| F1: Account Name (USR-01..04) | `config.merge.accounts.<ACCOUNT>.users` | Parent Account must exist and be Ready=True |
-| F2: Service Name (USR-01..04) | `users[].user`, `container.env`, Secret/nats-auth-secret, Secret/`<service>-app-auth` | Derive `<username>` = `<service>-app-user`, env `NATS_<USER_UPPER>_PASSWORD` (replace `-` with `_`), key `<username>-password` (never share platform/sys users) |
-| F4: Target K8s Workload Namespace (USR-01, USR-03, USR-04) | Workload namespace Secret/`<service>-app-auth` | Create/sync or delete Secret (`user`, `password` keys) in app namespace if pods run outside nats |
-| F6: Publish Subjects (USR-01..02) | `permissions.publish.allow` | Validate against [Subject Standards](subject.md#11-naming-wildcard-versioning--form-enforcement-rules); zero root `>` |
-| F7: Subscribe / Reply Subjects (USR-01..02) | `permissions.subscribe.allow` | Validate against [Subject Standards](subject.md#11-naming-wildcard-versioning--form-enforcement-rules) |
-| F8: Target Stream Name(s) (USR-01..02) | `permissions.publish.allow` | When F5 uses JetStream: add `$JS.API.STREAM.INFO.<STREAM>`, `$JS.API.STREAM.MSG.GET.<STREAM>`, `$JS.API.DIRECT.GET.<STREAM>.>` |
-| F9: Target Consumer Name(s) (USR-01..02) | `permissions.publish.allow` | When F5 uses JetStream Consume/Both: add `$JS.API.CONSUMER.MSG.NEXT.<STREAM>.<CONSUMER>`, `$JS.ACK.<STREAM>.<CONSUMER>.>`, `$JS.API.CONSUMER.INFO.<STREAM>.<CONSUMER>` |
-| F3, F5, F10-F16: Governance & Sign-Offs | Audit Log / Review | Check max payload <= 1 MB (F10), VPC non-PII (F11), rollout window (F13), stopped pods & delete sign-off (F14-F16) |
-| Platform-Fixed (Not on Form) | `users[].password`, `subscribe.allow`, `publish.allow`, `deny` | Expand `<< $NATS_<USER_UPPER>_PASSWORD >>` unquoted; allow `_INBOX.>` subscribe (+ `_INBOX.>` publish if F7 has Request-Reply responder); apply full mandatory `deny` profile (Section 4.3) |
+| Intake Ref & Field | Target File / Artifact | Target Field / Key | Validation & SRE Rule |
+| --- | --- | --- | --- |
+| F1: Account Name (USR-01..04) | deploy/k8s/nats/dev-values/nats-values.yaml | `config.merge.accounts.<ACCOUNT>.users` | Parent Account must exist and be Ready=True |
+| F2: Service Name (USR-01..04) | deploy/k8s/nats/dev-values/nats-values.yaml | `users[].user`, `container.env.NATS_<USER_UPPER>_PASSWORD` | Derive `<username>` = `<service>-app-user`; replace `-` with `_` in `<USER_UPPER>` (never share platform/sys users) |
+| F2: Service Name (USR-01, USR-03, USR-04) | Secret/nats-auth-secret (namespace nats) | `<username>-password` | Holds broker-side static password |
+| F2: Service Name (USR-01, USR-03, USR-04) | Secret/`<service>-app-auth` (namespace nats) | `user`, `password` | Holds service credentials (`nats-<username>-ctx` CLI context) |
+| F4: Target K8s Workload Namespace (USR-01, USR-03, USR-04) | Workload namespace Secret/`<service>-app-auth` | `user`, `password` | Deliver or clean up Secret in target app namespace if pods run outside nats |
+| F6: Publish Subjects (USR-01..02) | deploy/k8s/nats/dev-values/nats-values.yaml | `permissions.publish.allow` | Validate against [Subject Standards](subject.md#11-naming-wildcard-versioning--form-enforcement-rules); zero root `>` |
+| F7: Subscribe / Reply Subjects (USR-01..02) | deploy/k8s/nats/dev-values/nats-values.yaml | `permissions.subscribe.allow` | Validate against [Subject Standards](subject.md#11-naming-wildcard-versioning--form-enforcement-rules) |
+| F8: Target Stream Name(s) (USR-01..02) | deploy/k8s/nats/dev-values/nats-values.yaml | `permissions.publish.allow` | When F5 uses JetStream: add `$JS.API.STREAM.INFO.<STREAM>`; add `$JS.API.STREAM.MSG.GET.<STREAM>` and `$JS.API.DIRECT.GET.<STREAM>.>` only when Consume/Both or point-read lookups are needed (`DIRECT.GET` also requires `allowDirect: true` on Stream) |
+| F9: Target Consumer Name(s) (USR-01..02) | deploy/k8s/nats/dev-values/nats-values.yaml | `permissions.publish.allow` | When F5 uses JetStream Consume/Both: add `$JS.API.CONSUMER.MSG.NEXT.<STREAM>.<CONSUMER>`, `$JS.ACK.<STREAM>.<CONSUMER>.>`, `$JS.API.CONSUMER.INFO.<STREAM>.<CONSUMER>` |
+| F3, F5, F10-F16: Governance & Sign-Offs | Request Ticket | Audit Log | Check max payload <= 1 MB (F10), VPC non-PII (F11), rollout window (F13), stopped pods & delete sign-off (F14-F16) |
+| Platform-Fixed (Not on Form) | deploy/k8s/nats/dev-values/nats-values.yaml | `users[].password`, `subscribe.allow`, `publish.allow`, `deny` | Expand `<< $NATS_<USER_UPPER>_PASSWORD >>` unquoted; allow `_INBOX.>` subscribe (plus `_INBOX.>` publish if F7 has Request-Reply responder); apply full mandatory `deny` profile (Section 4.3) |
 
 ---
 
-## 2. SRE Provisioning Workflow & Guardrails
+## 2. SRE Onboarding Review & Trigger Routing
 
-- **RBAC Guardrails:** Always attach explicit `deny` overrides on Platform and App Users (durable NACK pull only -- `$JS.API.CONSUMER.CREATE.>`, `STREAM.NAMES`, `CONSUMER.NAMES.>`, `META.>`, `SERVER.>`, and `$SYS.>` are blocked on apps, forcing apps to configure streamName/durableName explicitly; `$JS.API.META.>` and `$JS.API.SERVER.>` belong solely to sys-user).
-- **Consumer Ordering Gate:** For JetStream Consume/Both (F5), confirm target Streams (STR-01) and Consumers (CON-01) are Ready=True (or applied right before USR-01/USR-02) so pull/ACK ACLs bind cleanly in one rollout.
-- **Execution in [User Operations](../operations/user.md):**
-  - **USR-01 (Create):** Patch nats-auth-secret + create `<service>-app-auth` (2.1 Create; mirror to F4 namespace if outside nats) -> add `container.env` + `users:` in nats-values.yaml -> `helm upgrade nats` (sequential pod roll) -> verify `pub` / `next` / blocked `stream ls`.
-  - **USR-02 (Update ACLs):** Run 2.2 Update Option A (edits `permissions` only -> zero-downtime SIGHUP live reload via reloader).
-  - **USR-03 (Rotate Password):** Run 2.2 Update Option B (patch Secrets in nats and F4 namespace -> meta stepdown -> `kubectl rollout restart sts/nats` -> app team rolls workload pods).
-  - **USR-04 (Delete):** Confirm pods stopped (F14) -> run 2.3 Delete (remove user & env var from nats-values.yaml, delete Secrets in nats and F4 namespace, verify Authorization Violation).
-- **Requester Handoff:** Return endpoint (`nats://${NATS_CLIENT_NLB}:4222` or `nats://nats-svc.nats.svc.cluster.local:4222`), Secret name (`<service>-app-auth` in F4 namespace), `<username>`, Account, Stream, Consumer, and approved subjects.
+### 2.1 Pre-Approval Guardrails
+- Always enforce explicit `deny` overrides on Platform Users and App Users (Section 4.2 and 4.3).
+- Block `$JS.API.CONSUMER.CREATE.>`, `STREAM.NAMES`, and `CONSUMER.NAMES.>` on all App Users so services use durable NACK pull consumers and configure streamName/durableName explicitly.
+- Reserve `$JS.API.META.>` and `$JS.API.SERVER.>` strictly for sys-user; Tenant stream/consumer stepdown belongs to `<account>-platform-user`.
+- Confirm parent Account (ACC-01), Streams (STR-01), and Consumers (CON-01) exist before approving JetStream Consume ACLs (F8, F9), and enforce max payload <= 1 MB (F10) plus VPC non-PII sign-off (F11).
+
+### 2.2 Action Routing & Handoff
+
+| Form & Action | Pre-Condition Check | Cross-Resource Dependencies | Operations SOP | Completion Output |
+| --- | --- | --- | --- | --- |
+| USR-01: Create App User | Account Ready=True; F6/F7 valid; F10/F11 approved | Requires parent Streams (STR-01) and Consumers (CON-01) Ready if F5 consumes from JetStream | [User Create](../operations/user.md#21-create) | Return NLB/ClusterIP endpoint, `<service>-app-auth` Secret (F4 namespace), `<username>`, Account/Stream/Consumer names, and approved subjects |
+| USR-02: Update ACLs | New F6/F7 subjects compliant; new F8/F9 CRs Ready | Synced after [Consumer Create / Delete](consumer.md) or [Stream Create](stream.md) | [User Update Option A](../operations/user.md#option-a-update-permissions-allow--deny-acls----zero-downtime-sighup) | Confirm updated publish/subscribe/consumer ACLs live (`SIGHUP` zero-downtime) |
+| USR-03: Rotate Password | Coordinated broker + app restart window accepted (F13) | Triggers broker StatefulSet rollout + workload pod restart in F4 namespace | [User Update Option B](../operations/user.md#option-b-rotate-password-secret-update--rolling-pod-restart) | Confirm new Secret synced to F4 namespace and old password rejected |
+| USR-04: Delete App User | Workloads scaled to zero (F14); irreversible sign-off (F15, F16) | Retire any exclusive Consumers (CON-03) first if decommissioning service; triggered by ACC-03 for cleanup | [User Delete](../operations/user.md#23-delete) | Confirm user removed from `nats-values.yaml` and Secrets deleted in nats & F4 namespace |
 
 ---
 
@@ -86,7 +94,7 @@ Unrestricted `$SYS` privileges for cluster diagnostics, Surveyor scraping, and s
 | `$JS.API.SERVER.>` | Server Ops (Publish) | Reserved strictly for sys-user (`$SYS`) server evacuate/remove operations. |
 | `$SYS.>` | System Telemetry (Publish/Subscribe) | Reserved strictly for sys-user (`$SYS`). |
 
-### 4.3 Application User (`<account>-app-user`, Tenant Account)
+### 4.3 Application User (`<service>-app-user`, Tenant Account)
 
 #### Allow
 | Subject | API | Reason |

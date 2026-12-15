@@ -20,17 +20,17 @@ Pattern: **`<domain>.<entity>.<action>[.<detail>][.v<major>]`** (extend right-si
 
 ### 1.1 Naming, Wildcard, Versioning & Form Enforcement Rules
 
-| Intake Ref / Rule | Target YAML / CRD Field | Standard & Rationale |
-| --- | --- | --- |
-| USR-01/02 F6: Publish Subjects | `users[].permissions.publish.allow` (nats-values.yaml) | Publishers send to concrete subjects only (never wildcards or root `>`). Validated via [User Standards](user.md). |
-| USR-01/02 F7: Subscribe / Reply Subjects | `users[].permissions.subscribe.allow` (nats-values.yaml) | Prefer exact subjects or narrow `*` (`orders.order.*`); root `>` ACLs blocked unless justified. |
-| STR-01/02 F4: Captured Subject Filter(s) | `Stream` `spec.subjects[]` | Subject filters across independent Streams inside the same Account must stay disjoint ([Stream Standards](stream.md)). |
-| CON-01/02 F6: Filter Subject(s) | `Consumer` `spec.filterSubject` / `filterSubjects[]` | Must fall strictly inside parent Stream `spec.subjects` ([Consumer Standards](consumer.md)). |
-| Syntax, Depth & Prefixes | Enforced across all YAML/CRDs | Lowercase `[a-z0-9-]` only (no `_` or uppercase); 3-5 tokens typical (max 8, max 256 chars); never start with `$` or `_`. |
-| Wildcards (`*`, `>`) | Subscriptions, Streams, ACLs only | `*` matches 1 token; `>` matches 1+ trailing tokens and must be the final token. |
-| No High-Cardinality IDs | Put IDs in headers/payload | Never put UUIDs, order IDs, timestamps, or emails in subjects (~313 B/subject trie bloat + cache thrashing). |
-| No Env / Region / Infra | Business semantics only | Omit env, region, account, Stream names, pods, or DB names (e.g., postgres) so app contracts stay portable into Phase 2+. |
-| Versioning (`v<major>`) | Trailing contract token | Keep backward-compatible payload additions on existing subjects; add trailing `.v2` (never semver `.v1.2.3` or mid-subject) only on breaking changes. |
+| Intake Ref / Rule | Target File / Artifact | Target Field / Key | Standard & Rationale |
+| --- | --- | --- | --- |
+| USR-01/02 F6: Publish Subjects | deploy/k8s/nats/dev-values/nats-values.yaml | `users[].permissions.publish.allow` | Publishers send to concrete subjects only (never wildcards or root `>`). Validated via [User Standards](user.md). |
+| USR-01/02 F7: Subscribe / Reply Subjects | deploy/k8s/nats/dev-values/nats-values.yaml | `users[].permissions.subscribe.allow` | Prefer exact subjects or narrow `*` (`orders.order.*`); root `>` ACLs blocked unless justified. |
+| STR-01/02 F4: Captured Subject Filter(s) | deploy/k8s/nack/tenants/`<account>`/streams/`<stream>`.yaml | `spec.subjects[]` | Subject filters across independent Streams inside the same Account must stay disjoint ([Stream Standards](stream.md)). |
+| CON-01/02 F6: Filter Subject(s) | deploy/k8s/nack/tenants/`<account>`/consumers/`<consumer>`.yaml | `spec.filterSubject` / `spec.filterSubjects[]` | Must fall strictly inside parent Stream `spec.subjects` ([Consumer Standards](consumer.md)). |
+| Syntax, Depth & Prefixes | All YAML & CRD subject lists | Subject token string | Lowercase `[a-z0-9-]` only (no `_` or uppercase); 3-5 tokens typical (max 8, max 256 chars); never start with `$` or `_`. |
+| Wildcards (`*`, `>`) | Subscriptions, Streams, ACLs only | Subject pattern string | `*` matches 1 token; `>` matches 1+ trailing tokens and must be the final token. |
+| No High-Cardinality IDs | Message headers or payload | Subject token string | Never put UUIDs, order IDs, timestamps, or emails in subjects (~313 B/subject trie bloat and cache thrashing). |
+| No Env / Region / Infra | Application contract namespace | Subject token string | Omit env, region, account, Stream names, pods, or DB names (e.g., postgres) so app contracts stay portable into Phase 2+. |
+| Versioning (`v<major>`) | Trailing contract token | Final subject token | Keep backward-compatible payload additions on existing subjects; add trailing `.v2` (never semver `.v1.2.3` or mid-subject) only on breaking changes. |
 
 ### 1.2 Compliant vs Non-Compliant Reference
 
@@ -48,11 +48,21 @@ Pattern: **`<domain>.<entity>.<action>[.<detail>][.v<major>]`** (extend right-si
 
 ---
 
-## 2. SRE Review Workflow & Guardrails
+## 2. SRE Onboarding Review & Trigger Routing
 
-- **Separate Conflicting Persistence Lifetimes:** Distinct subject subtrees (`orders.order.*` vs `orders.order-audit.*`) let Streams isolate retention without overlap; never request a Consumer filter outside its parent Stream scope, and treat subject renames as producer/consumer migrations.
-- **Pre-Approval Gate (Triggered via USR-01/02, STR-01/02, CON-01/02):** Verify syntax/depth/cardinality against Section 1.1 -> reject root `>` or wildcard publishes -> verify disjoint Stream capture (`nats stream ls`) -> verify Consumer `filterSubject` subset match.
-- **Execution:** Apply validated subjects inside [User Operations](../operations/user.md) (2.1 / 2.2 Option A SIGHUP), [Stream Operations](../operations/stream.md), or [Consumer Operations](../operations/consumer.md).
+### 2.1 Pre-Approval Guardrails
+- Confirm all requested subjects satisfy Section 1.1 syntax, depth, no-ID, and no-env/infra rules.
+- Reject root `>` wildcards and any wildcard publish permissions on application requests.
+- Separate conflicting persistence lifetimes into distinct subtrees (`orders.order.*` vs `orders.order-audit.*`) so Stream retention rules never collide.
+- Treat any subject rename as a coordinated producer/consumer migration rather than an in-place edit.
+
+### 2.2 Action Routing & Handoff
+
+| Trigger Intake & Fields | Pre-Condition Check | Cross-Resource Dependencies | Operations SOP | Completion Output |
+| --- | --- | --- | --- | --- |
+| USR-01 / USR-02 (F6, F7) | Valid syntax; concrete publish subjects; narrowest subscribe patterns | JetStream subjects must match a parent Stream ([Stream Standards](stream.md)) | [User Create](../operations/user.md#21-create) / [Update ACLs](../operations/user.md#option-a-update-permissions-allow--deny-acls----zero-downtime-sighup) | Approved publish/subscribe subjects confirmed in User handoff |
+| STR-01 / STR-02 (F4) | Disjoint from every existing Stream inside the same Account | Updates dependent User publish/info ACLs if new subjects added | [Stream Create](../operations/stream.md#21-create) / [Update](../operations/stream.md#22-update) | Captured subject pattern active on `Stream` CRD |
+| CON-01 / CON-02 (F6) | Strictly narrower than or equal to parent Stream `spec.subjects` | Immutable on Consumer; triggers Consumer ACL sync in [User Standards](user.md) | [Consumer Create](../operations/consumer.md#21-create) / [Update](../operations/consumer.md#22-update) | Filter pattern active on `Consumer` CRD |
 
 ---
 

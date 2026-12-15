@@ -10,24 +10,25 @@ Single authoritative guide for **Platform SRE** and **Application Teams** defini
 
 ### 1.1 CRD Standards & Form Translation (STR-01..03)
 
-Triggered by [Stream Onboarding Intake](../app-guides/onboarding/stream-intake.md) into deploy/k8s/nack/tenants/`<account>`/streams/`<stream>`.yaml (`jetstream.nats.io/v1beta2` Stream, reconciled by Deployment/nack `--control-loop` 15s, CLI context `nats-<account>-platform-user-ctx`):
+Triggered by [Stream Onboarding Intake](../app-guides/onboarding/stream-intake.md) (`jetstream.nats.io/v1beta2` Stream, reconciled by Deployment/nack `--control-loop` 15s using CLI context `nats-<account>-platform-user-ctx`):
 
-| Intake Ref & Field | Target CRD Field | Validation, Conversion & Rationale | Default Example |
-| --- | --- | --- | --- |
-| F1: Account Name (STR-01..03) | `spec.account`, tenants/`<account>`/streams/ | Convert Account ID to lowercase kebab-case `<account>` CR `metadata.name` (must be Ready=True) | default |
-| F2: Stream Name (STR-01..03) | `spec.name`, `metadata.name`, `<stream>`.yaml | Uppercase `<STREAM>` + lowercase kebab `<stream>` (no -stream suffix; immutable) | DEFAULT_EVENTS / default-events |
-| F4: Captured Subject Filter(s) (STR-01..02) | `spec.subjects[]` | Validated per [Subject Standards](subject.md#11-naming-wildcard-versioning--form-enforcement-rules); must stay disjoint inside Account | `["default.*"]` |
-| F5: Stream Purpose / Description (STR-01) | `spec.description` | Optional brief description string | - |
-| F7: Retention Policy (STR-01..02) | `spec.retention` | limits (default), workqueue, or interest (with SRE review) | limits |
-| F8: Max Retention Duration (STR-01..02) | `spec.maxAge` | Explicitly bounded duration (never -1) | 72h |
-| F9: Max Retained Storage (STR-01..02) | `spec.maxBytes` | Convert GB/GiB to integer bytes (e.g., 1GiB -> 1073741824); `sum(all streams maxBytes * 3) <= Account max_file` | 268435456 (256MiB) |
-| F10: Max Message Count (STR-01..02) | `spec.maxMsgs` | Explicitly bounded integer alongside `maxBytes` | 10000 |
-| F11: Max Payload Size (STR-01..02) | `spec.maxMsgSize` | Integer bytes <= 1048576 (or -1 to inherit 1MB server cap) | -1 |
-| F12: Deduplication Window (STR-01..02) | `spec.duplicateWindow` | Keep short (1s - 2m); dedup state sits in Stream Leader RAM for full window | 2m |
-| F13: Direct Replica Read Needed (STR-01..02) | `spec.allowDirect` | Yes -> true; No -> false | false |
-| F14: Per-Message TTL Needed (STR-01..02) | `spec.allowMsgTtl` | Yes -> true; No -> false | false |
-| F3, F6, F15-F20: Governance & Sign-Offs | Audit Log / Review | Reuse check (F6), storage/no-backup sign-offs (F15, F18-F20), limit pruning sign-off (F16), reason (F17) | No CRD field |
-| Platform-Fixed (Not on Form) | `metadata.namespace`, `storage`, `replicas`, `discard`, `maxConsumers` | Always nats, file (immutable), 3 (R=3), old, -1 (bounded by Account `max_consumers` < 1,000/stream) | nats / file / 3 / old / -1 |
+| Intake Ref & Field | Target File / Artifact | Target Field / Key | Validation, Conversion & Rationale | Default |
+| --- | --- | --- | --- | --- |
+| F1: Account Name (STR-01..03) | deploy/k8s/nack/tenants/`<account>`/streams/`<stream>`.yaml | `spec.account` | Convert Account ID to lowercase kebab-case `<account>` (must be Ready=True) | default |
+| F2: Stream Name (STR-01..03) | deploy/k8s/nack/tenants/`<account>`/streams/`<stream>`.yaml | `spec.name` | Uppercase snake-case `<STREAM>` (immutable after create) | DEFAULT_EVENTS |
+| F2: Stream Name (STR-01..03) | deploy/k8s/nack/tenants/`<account>`/streams/`<stream>`.yaml | `metadata.name` | Lowercase kebab-case `<stream>` (no -stream suffix) | default-events |
+| F4: Captured Subject Filter(s) (STR-01..02) | deploy/k8s/nack/tenants/`<account>`/streams/`<stream>`.yaml | `spec.subjects[]` | Validated per [Subject Standards](subject.md#11-naming-wildcard-versioning--form-enforcement-rules); disjoint inside Account | `["default.*"]` |
+| F5: Stream Purpose / Description (STR-01) | deploy/k8s/nack/tenants/`<account>`/streams/`<stream>`.yaml | `spec.description` | Optional brief description string | - |
+| F7: Retention Policy (STR-01..02) | deploy/k8s/nack/tenants/`<account>`/streams/`<stream>`.yaml | `spec.retention` | limits (default), workqueue, or interest (with SRE review) | limits |
+| F8: Max Retention Duration (STR-01..02) | deploy/k8s/nack/tenants/`<account>`/streams/`<stream>`.yaml | `spec.maxAge` | Explicitly bounded duration (never -1) | 72h |
+| F9: Max Retained Storage (STR-01..02) | deploy/k8s/nack/tenants/`<account>`/streams/`<stream>`.yaml | `spec.maxBytes` | Convert GB/GiB to integer bytes (1GiB -> 1073741824); `sum(all streams maxBytes * 3) <= Account max_file` | 268435456 (256MiB) |
+| F10: Max Message Count (STR-01..02) | deploy/k8s/nack/tenants/`<account>`/streams/`<stream>`.yaml | `spec.maxMsgs` | Explicitly bounded integer alongside `maxBytes` | 10000 |
+| F11: Max Payload Size (STR-01..02) | deploy/k8s/nack/tenants/`<account>`/streams/`<stream>`.yaml | `spec.maxMsgSize` | Integer bytes <= 1048576 (or -1 to inherit 1MB server cap) | -1 |
+| F12: Deduplication Window (STR-01..02) | deploy/k8s/nack/tenants/`<account>`/streams/`<stream>`.yaml | `spec.duplicateWindow` | Keep short (1s - 2m); dedup state sits in Stream Leader RAM for full window | 2m |
+| F13: Direct Replica Read Needed (STR-01..02) | deploy/k8s/nack/tenants/`<account>`/streams/`<stream>`.yaml | `spec.allowDirect` | Yes -> true; No -> false | false |
+| F14: Per-Message TTL Needed (STR-01..02) | deploy/k8s/nack/tenants/`<account>`/streams/`<stream>`.yaml | `spec.allowMsgTtl` | Yes -> true; No -> false | false |
+| F3, F6, F15-F20: Governance & Sign-Offs | Request Ticket | Audit Log | Reuse check (F6), storage/no-backup sign-offs (F15, F18-F20), limit pruning (F16), reason (F17) | No YAML change |
+| Platform-Fixed (Not on Form) | deploy/k8s/nack/tenants/`<account>`/streams/`<stream>`.yaml | `metadata.namespace`, `spec.storage`, `spec.replicas`, `spec.discard`, `spec.maxConsumers` | Always nats, file (immutable), 3 (R=3), old, -1 (bounded by Account `max_consumers` < 1,000/stream) | nats / file / 3 / old / -1 |
 
 ### 1.2 Reuse vs Create Decision Criteria
 
@@ -51,14 +52,21 @@ Default to **reusing an existing compatible Stream** in the same Account and add
 
 ---
 
-## 2. SRE Provisioning Workflow & Guardrails
+## 2. SRE Onboarding Review & Trigger Routing
 
-- **Operational Guardrails:** Shard streams before hitting ~7,000 writes/s or ~10,000 ACKs/s on one Raft group; never permanently mutate streams via `nats stream add/edit` because NACK `--control-loop` (15s) reconciles from Git-applied YAML; R=3 lets NATS 2.15 move replicas cleanly during maintenance (`evacuate` / `peer-remove`).
-- **Pre-Approval Gate:** Verify Reuse vs Create (1.2), Account `max_streams` and `maxBytes * 3 <= remaining max_file`, disjoint `spec.subjects` (`nats stream ls` + Section 1.1), and explicit bounded limits.
-- **Execution in [Stream Operations](../operations/stream.md):**
-  - **STR-01 (Create):** `kubectl apply` streams/`<stream>`.yaml (2.1 Create -> Ready=True -> verify R=3 via `nats stream info`) -> proceed to Consumer (CON-01) or User (USR-01/02).
-  - **STR-02 (Update):** Reject renames (F2) or storage changes (require new STR-01 + app migration); confirm pruning sign-off (F16) before tightening limits; apply mutable edits via 2.2 Update.
-  - **STR-03 (Delete):** Delete all bound Consumers first (CON-03 / [Consumer Delete](../operations/consumer.md#23-delete)) -> confirm publishers stopped & irreversible sign-off (F18-F20) -> run 2.3 Delete.
+### 2.1 Pre-Approval Guardrails
+- Evaluate Reuse vs Create (Section 1.2) before approving any new Stream.
+- Validate parent Account Ready=True, `max_streams` headroom, `sum(all streams maxBytes * 3) <= Account max_file`, explicit bounded limits (`maxAge`, `maxBytes`, `maxMsgs`), and disjoint `spec.subjects` ([Subject Standards](subject.md)).
+- Plan Stream sharding before reaching ~7,000 writes/s or ~10,000 ACKs/s on a single Raft group; R=3 lets NATS 2.15 rebalance replicas cleanly during maintenance.
+- Maintain Git-tracked CRDs only (`--control-loop` 15s overwrites manual CLI mutations); `spec.name` and `spec.storage` are immutable after create.
+
+### 2.2 Action Routing & Handoff
+
+| Form & Action | Pre-Condition Check | Cross-Resource Dependencies | Operations SOP | Completion Output |
+| --- | --- | --- | --- | --- |
+| STR-01: Create Stream | Section 2.1 passes; Account quota & subject disjointness verified | Requires parent Account Ready (ACC-01); enables subsequent Consumers (CON-01) and User ACLs (USR-01/02) | [Stream Create](../operations/stream.md#21-create) | Confirm `<STREAM>` Ready=True with 3 online replicas to requester |
+| STR-02: Update Stream | Reject renames (F2) or storage edits; pruning sign-off (F16) checked when shrinking limits or switching retention | If F4 subjects change, sync User publish/subscribe ACLs via [User Standards](user.md) | [Stream Update](../operations/stream.md#22-update) | Confirm updated bounds/subjects reconciled on `Stream` CRD |
+| STR-03: Delete Stream | Publishers stopped & irreversible sign-offs (F18-F20) recorded | Dependent Consumers (CON-03) must delete first via [Consumer Operations](../operations/consumer.md#23-delete); triggered before ACC-03 | [Stream Delete](../operations/stream.md#23-delete) | Confirm Stream CRD removed (persisted messages purged across replicas) |
 
 ---
 
