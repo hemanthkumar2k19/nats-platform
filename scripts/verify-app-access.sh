@@ -6,8 +6,8 @@
 #   Account:  DEFAULT
 #   User:     default-app-user
 #   Secret:   NATS_DEFAULT_APP_PASSWORD (nats-auth-secret[app-password])
-#   Stream:   DEFAULT_EVENTS
-#   Consumer: default-worker
+#   Stream:   DEFAULT_STREAM
+#   Consumer: default-consumer
 #
 # Ordered Diagnostics (fail-fast on lower-layer issues):
 #   Pre-Flight: Tooling/Creds -> TCP Reachability -> AuthN (RTT) -> Stream & Consumer Ready
@@ -15,7 +15,7 @@
 #   Guardrails: Denied Admin/Meta/Server/$SYS/Foreign-Subject checks
 #
 # Prerequisites:
-#   DEFAULT_EVENTS and default-worker must exist (applied via NACK CRDs in
+#   DEFAULT_STREAM and default-consumer must exist (applied via NACK CRDs in
 #   deploy/k8s/nack/defaults/ or ./scripts/enable-app-access.sh provision).
 #
 # Usage:
@@ -31,9 +31,9 @@ SECRET_NS="${NATS_NAMESPACE:-nats}"
 ENV_VAR_NAME="NATS_DEFAULT_APP_PASSWORD"
 SECRET_KEY="app-password"
 
-STREAM_NAME="DEFAULT_EVENTS"
-CONSUMER_NAME="default-worker"
-EVENT_SUBJECT="default.events"
+STREAM_NAME="${NATS_STREAM_NAME:-DEFAULT_STREAM}"
+CONSUMER_NAME="${NATS_CONSUMER_NAME:-default-consumer}"
+EVENT_SUBJECT="${NATS_EVENT_SUBJECT:-default.events}"
 
 CTX_NAME="verify-app-ctx-$$"
 REPLY_PID=""

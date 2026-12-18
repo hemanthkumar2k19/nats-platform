@@ -5,11 +5,11 @@
 apiVersion: jetstream.nats.io/v1beta2
 kind: Stream
 metadata:
-  name: default-events
+  name: default-stream
   namespace: nats
 spec:
   # Core stream identity, subjects, storage (file | memory), and replication
-  name: DEFAULT_EVENTS
+  name: DEFAULT_STREAM
   # description: ""
   # metadata: {}
   subjects:
@@ -93,7 +93,7 @@ spec:
   #         dest: ""
 
   # Account binding (active) or per-stream connection overrides
-  account: default
+  account: default-account
   # servers: []
   # creds: ""
   # nkey: ""
