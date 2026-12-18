@@ -37,7 +37,7 @@ Standard Helm values and Kubernetes manifests for running a 3-node **NATS JetStr
             `-- dev-values/
                 `-- nats-surveyor-values.yaml     # NATS Surveyor Prometheus exporter ($SYS metrics)
     `-- util/
-        `-- Dockerfile                            # Lightweight Alpine image (nats CLI 0.5.1 + bash + scripts/)
+        `-- Dockerfile                            # nats-box utility image with baked scripts/
 ```
 
 > **Self-Contained Chart Note**: All three upstream Helm charts are vendored as immutable `.tgz` archives under `deploy/k8s/charts/` (no external Helm repo access required). Keep all environment customizations inside `dev-values/`.

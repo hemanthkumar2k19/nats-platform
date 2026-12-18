@@ -243,7 +243,7 @@ kubectl wait --for=condition=Ready pod/nats-util -n nats --timeout=60s
 ```bash
 kubectl exec -n nats nats-util -- nats --version
 ```
-Expected: `0.5.1` (matching `NATS_SERVER=nats://nats-svc:4222` inside `nats-util`).
+Expected: NATS CLI version printed without error (with `NATS_SERVER=nats://nats-svc:4222` inside `nats-util`).
 
 #### Rollback (Step 4)
 Remove the validation Pod cleanly:

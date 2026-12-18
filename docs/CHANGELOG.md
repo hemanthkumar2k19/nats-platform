@@ -3,11 +3,11 @@
 ## 2026-12-18
 
 ### Added
-- Added lightweight utility container [deploy/util/Dockerfile](../deploy/util/Dockerfile) (single-stage `alpine:3.21` installing prebuilt `nats` CLI `0.5.1` release archive for `amd64`/`arm64`, `bash`, `netcat-openbsd`, `curl`, `jq`, and baked `scripts/` without Go or Python) and clean on-demand Kubernetes Pod manifest [deploy/k8s/manifests/nats-util-pod.yaml](../deploy/k8s/manifests/nats-util-pod.yaml) (`nats://nats-svc:4222`, `nats-auth-secret` env injection, `automountServiceAccountToken: false`, commented `quay-pull-secret` block) for running Day-0 verification scripts via `kubectl exec` without external NLB or workstation `nats` CLI.
+- Added lightweight utility container [deploy/util/Dockerfile](../deploy/util/Dockerfile) (built from `NATS_BOX_IMAGE=natsio/nats-box:0.20.2` with baked `scripts/`, zero external GitHub/Go downloads during build) and clean on-demand Kubernetes Pod manifest [deploy/k8s/manifests/nats-util-pod.yaml](../deploy/k8s/manifests/nats-util-pod.yaml) (`nats://nats-svc:4222`, `nats-auth-secret` env injection, `automountServiceAccountToken: false`, commented `quay-pull-secret` block) for running Day-0 verification scripts via `kubectl exec` without external NLB or workstation `nats` CLI.
 
 ### Changed
 - Added explicit `Step 6: Stop & Remove the nats-util Pod` cleanup to `docs/installation.md`, made in-cluster `nats-util` Pod execution the primary Step 4 / Step 5 validation path (preserving optional workstation NLB/CLI context setup and syncing cross-anchors across `docs/operations/{overview,cluster,account,server,user}.md` and `docs/platform-guides/overview.md`).
-- Expanded `deploy/k8s/manifests/nats-util-pod.yaml` env controls (`NATS_SERVER`, `NATS_REPLICAS`, `NATS_NAMESPACE`, `NATS_AUTH_SECRET`, `HOME`, `XDG_CONFIG_HOME`, commented `NATS_CLIENT_NLB`) and switched `deploy/util/Dockerfile` from `golang:alpine` `go install` to prebuilt GitHub release zip downloads (`NATS_CLI_VERSION` + `NATS_CLI_BASE_URL` build args) with `arm64`, `amd64`, and containerd multi-arch `docker buildx` guide comments.
+- Expanded `deploy/k8s/manifests/nats-util-pod.yaml` env controls (`NATS_SERVER`, `NATS_REPLICAS`, `NATS_NAMESPACE`, `NATS_AUTH_SECRET`, `HOME`, `XDG_CONFIG_HOME`, commented `NATS_CLIENT_NLB`) and simplified `deploy/util/Dockerfile` to layer `scripts/` directly onto `NATS_BOX_IMAGE` (`ENTRYPOINT []` + clean `trap` loop) with `arm64`, `amd64`, and Quay mirror build guide comments.
 
 ### Documentation
 - Updated `docs/installation.md`, `docs/deployment.md`, and `README.md` to document `deploy/util/Dockerfile` and `deploy/k8s/manifests/nats-util-pod.yaml`.
