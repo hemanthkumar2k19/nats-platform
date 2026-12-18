@@ -9,21 +9,30 @@
 #        docker buildx build --platform linux/amd64 -f deploy/util/Dockerfile -t <registry>/nats-util:0.5.1 --push .
 #
 #   3. Multi-arch manifest (both amd64 + arm64 in Quay/ECR):
-#        docker buildx create --name multiarch --use   # once per machine
+#        (On corporate TLS networks, enable Docker Desktop's "Use containerd for
+#         pulling and storing images" instead of buildx create so BuildKit inherits
+#         your Mac's trusted corporate/Quay CAs.)
 #        docker buildx build --platform linux/amd64,linux/arm64 -f deploy/util/Dockerfile -t <registry>/nats-util:0.5.1 --push .
 #
-#   4. Promote a newer NATS CLI tag:
-#        add --build-arg NATS_CLI_VERSION=v0.5.2
-FROM golang:alpine AS builder
-ARG NATS_CLI_VERSION=v0.5.1
-RUN CGO_ENABLED=0 go install github.com/nats-io/natscli/nats@${NATS_CLI_VERSION}
-
+#   4. Promote a newer NATS CLI tag or use an internal mirror:
+#        --build-arg NATS_CLI_VERSION=0.5.2
+#        --build-arg NATS_CLI_BASE_URL=https://<internal-mirror>/natscli
 FROM alpine:3.21
-RUN apk add --no-cache bash netcat-openbsd ca-certificates curl jq \
+
+ARG TARGETARCH
+ARG NATS_CLI_VERSION=0.5.1
+ARG NATS_CLI_BASE_URL=https://github.com/nats-io/natscli/releases/download
+
+RUN apk add --no-cache bash netcat-openbsd ca-certificates curl jq unzip \
+    && ARCH="${TARGETARCH:-$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')}" \
+    && curl -fsSL "${NATS_CLI_BASE_URL}/v${NATS_CLI_VERSION}/nats-${NATS_CLI_VERSION}-linux-${ARCH}.zip" -o /tmp/nats.zip \
+    && unzip -q /tmp/nats.zip -d /tmp/nats-extract \
+    && install -m 0755 "$(find /tmp/nats-extract -name nats -type f | head -n 1)" /usr/local/bin/nats \
+    && apk del --no-cache unzip \
+    && rm -rf /tmp/nats.zip /tmp/nats-extract \
     && addgroup -g 1000 -S nats \
     && adduser -u 1000 -S -G nats -h /home/nats nats
 
-COPY --from=builder /go/bin/nats /usr/local/bin/nats
 COPY --chmod=0755 scripts/ /scripts/
 
 # Writable /tmp allows nats context save/rm under readOnlyRootFilesystem.
