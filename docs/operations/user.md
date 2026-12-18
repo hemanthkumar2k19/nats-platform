@@ -1,6 +1,6 @@
 # User Management
 
-Standard Helm, Kubernetes Secret, and NATS-guided procedures for user lifecycle operations (`Create`, `Update`, `Delete`) inside existing accounts. Ensure [Overview](overview.md) prerequisites and `nats-sys-user-ctx` CLI context ([Installation Step 4](../installation.md#step-4-set-up-nlb-endpoint--cli-contexts)) are active first, and follow [User & Permissions Guide](../platform-guides/user.md) for naming, roles, and SBAC rules.
+Standard Helm, Kubernetes Secret, and NATS-guided procedures for user lifecycle operations (`Create`, `Update`, `Delete`) inside existing accounts. Ensure [Overview](overview.md) prerequisites and `nats-sys-user-ctx` CLI context ([Optional Workstation CLI Setup](../installation.md#optional-external-nlb--workstation-cli-contexts)) are active first, and follow [User & Permissions Guide](../platform-guides/user.md) for naming, roles, and SBAC rules.
 
 > **Scope Boundary (`User` vs `Account`)**:
 > - **This SOP (`User Management`)** is the single source of truth for **Authentication** (`Secret`, `container.env`, CLI contexts) and **Authorization / SBAC Permissions** (`users:` `allow`/`deny` profiles). Account JetStream quotas and NACK `Account` CRDs live in [Account Management](account.md).
@@ -160,7 +160,7 @@ helm upgrade nats ./deploy/k8s/charts/nats-2.15.3.tgz -n nats -f deploy/k8s/nats
 *(Adding `container.env` rolls `nats` pods `2 -> 1 -> 0` with `PDB maxUnavailable: 1` and LDM so every pod injects `$NATS_<USER_UPPER>_PASSWORD`. To avoid transient `reloader` `SIGHUP` warnings on un-restarted pods during rollout, deploy `container.env` first and `config.merge` second.)*
 
 #### Step 3: Save CLI Context & Verify SBAC Permissions
-Ensure `NATS_SERVER` (`"nats://${NATS_CLIENT_NLB}:4222"` per [Installation Step 4](../installation.md#step-4-set-up-nlb-endpoint--cli-contexts)) is exported, then save `nats-<username>-ctx` and test both allowed and denied subjects:
+Ensure `NATS_SERVER` (`"nats://${NATS_CLIENT_NLB}:4222"` per [Optional Workstation CLI Setup](../installation.md#optional-external-nlb--workstation-cli-contexts)) is exported, then save `nats-<username>-ctx` and test both allowed and denied subjects:
 
 ```bash
 nats context save nats-<username>-ctx --server="${NATS_SERVER}" --user="<username>" --password="${NATS_NEW_USER_PASSWORD}"

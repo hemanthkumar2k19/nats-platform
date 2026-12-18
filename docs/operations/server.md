@@ -1,6 +1,6 @@
 # Server Management
 
-Standard NATS-guided procedures for single-broker lifecycle operations (`nats-<ordinal>`). Ensure [Overview](overview.md) prerequisites and `nats-sys-user-ctx` CLI context ([Installation Step 4](../installation.md#step-4-set-up-nlb-endpoint--cli-contexts)) are active first.
+Standard NATS-guided procedures for single-broker lifecycle operations (`nats-<ordinal>`). Ensure [Overview](overview.md) prerequisites and `nats-sys-user-ctx` CLI context ([Optional Workstation CLI Setup](../installation.md#optional-external-nlb--workstation-cli-contexts)) are active first.
 
 > **Lame Duck Mode (LDM) Drain Design**: Client draining is built into every broker pod rather than executed as a separate Kubernetes node operation. Each `nats-<ordinal>` pod runs `preStop` LDM (`lameDuckGracePeriod: 10s` + `lameDuckDuration: 30s` inside `terminationGracePeriodSeconds: 60`) protected by `PDB maxUnavailable: 1`, and also supports an explicit in-pod `nats-server -sl=ldm` signal before pod termination.
 

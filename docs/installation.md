@@ -1,6 +1,6 @@
 # Day-0 Installation & Smoke Verification Guide
 
-Step-by-step Day-0 setup guide for SRE Teams to bootstrap the 3-node **NATS JetStream (`R=3`)** cluster, deploy **NACK** + **NATS Surveyor**, apply default JetStream resources, set up CLI contexts, and run end-to-end **Smoke + RBAC** verification via [scripts](../scripts).
+Step-by-step Day-0 setup guide for SRE Teams to bootstrap the 3-node **NATS JetStream (`R=3`)** cluster, deploy **NACK** + **NATS Surveyor**, apply default JetStream resources, deploy the in-cluster `nats-util` validation Pod, and run end-to-end **Smoke + RBAC** verification via [scripts](../scripts).
 
 Every command is separated into its own single-line copy block, with **inline Rollback** steps placed directly at each stage. For ongoing Day-2 lifecycle tasks (`Upgrade`, `Scaling`, `Server Drain/Replace`, `Accounts`, `Users`, `Streams`, `Consumers`), see [Operations Overview](operations/overview.md).
 
@@ -21,17 +21,17 @@ Every command is separated into its own single-line copy block, with **inline Ro
 [Step 3] Apply default NACK CRDs (default Account -> default-events Stream -> default-worker Consumer)
    |
    v
-[Step 4] Configure NATS CLI contexts (sys-user, default-platform-user, default-app-user)
+[Step 4] Deploy on-demand nats-util validation Pod (nats://nats-svc:4222)
    |
    v
-[Step 5] Run ordered Smoke + RBAC scripts (verify-sys -> verify-platform -> verify-app)
+[Step 5] Run Smoke + RBAC scripts inside nats-util & clean up Pod
 ```
 
 ---
 
 ## Step 0: Start From Repo & Verify Prerequisites
 
-All local chart paths (`./deploy/k8s/charts/*.tgz`), Helm values (`deploy/k8s/`), default CRDs (`deploy/k8s/nack/defaults/`), and verification scripts (`./scripts/*.sh`) must run from the root of this repository on the execution host (`kubectl`, `helm v3+`, `nats 0.5.1`, `git`, `curl` installed).
+All local chart paths (`./deploy/k8s/charts/*.tgz`), Helm values (`deploy/k8s/`), default CRDs (`deploy/k8s/nack/defaults/`), and the validation Pod manifest ([deploy/k8s/manifests/nats-util-pod.yaml](../deploy/k8s/manifests/nats-util-pod.yaml)) must run from the root of this repository on the execution host (`kubectl`, `helm v3+`, `git`, `curl` installed; `nats` CLI runs inside `nats-util` with no workstation CLI needed).
 
 ```bash
 git clone <this-repository-url>
@@ -219,29 +219,79 @@ kubectl delete -n nats -f deploy/k8s/nack/defaults/01-default.account.yaml --ign
 
 ---
 
-## Step 4: Set Up NLB Endpoint & CLI Contexts
+## Step 4: Deploy In-Cluster Validation Pod (`nats-util`)
 
-In deployments exposed via the internal L4 Network Load Balancer (`-f deploy/k8s/nats/dev-values/nats-lb-values.yaml`), export the NLB IP (or DNS hostname) into `NATS_CLIENT_NLB` (`_` instead of `-` because shell variable names cannot contain hyphens):
+Validation scripts execute inside [deploy/k8s/manifests/nats-util-pod.yaml](../deploy/k8s/manifests/nats-util-pod.yaml) against ClusterIP `nats://nats-svc:4222` (no external NLB, DNS, or workstation `nats` CLI required).
+
+1. Build and push the utility image from [deploy/util/Dockerfile](../deploy/util/Dockerfile) (see architecture-specific `arm64` / `amd64` commands inside the Dockerfile comments), then set `<registry>/nats-util:0.5.1` (and uncomment `imagePullSecrets` for Quay/private registries) in `deploy/k8s/manifests/nats-util-pod.yaml`.
+2. Control the target endpoint and script parameters via `spec.containers[0].env` in `deploy/k8s/manifests/nats-util-pod.yaml` (`NATS_SERVER`, `NATS_REPLICAS`, `NATS_NAMESPACE`, `NATS_AUTH_SECRET`; passwords are injected automatically from `Secret/nats-auth-secret`).
+
+Apply the Pod and wait until it is `Ready`:
 
 ```bash
-export NATS_CLIENT_NLB="<nlb-ip-or-dns>"
+kubectl apply -n nats -f deploy/k8s/manifests/nats-util-pod.yaml
 ```
 
-*(To read the LoadBalancer IP directly from Kubernetes:)*
+```bash
+kubectl wait --for=condition=Ready pod/nats-util -n nats --timeout=60s
+```
+
+#### Verify
+```bash
+kubectl exec -n nats nats-util -- nats --version
+```
+Expected: `0.5.1` (matching `NATS_SERVER=nats://nats-svc:4222` inside `nats-util`).
+
+#### Rollback (Step 4)
+Remove the validation Pod cleanly:
+```bash
+kubectl delete -n nats -f deploy/k8s/manifests/nats-util-pod.yaml --ignore-not-found
+```
+
+---
+
+## Step 5: Run Day-0 Smoke + RBAC Verification Scripts (`nats-util`)
+
+Execute the three ordered verification scripts inside `nats-util` (each script checks **Tooling/Credentials -> TCP Network (`nc`) -> AuthN (RTT) -> JetStream Readiness -> Smoke Test -> RBAC Guardrails** against `NATS_SERVER`):
+
+1. **Cluster & `$SYS` verification (`sys-user`)**:
+
+```bash
+kubectl exec -n nats nats-util -- /scripts/verify-sys-access.sh
+```
+Expected: All `$SYS` server ping, cluster list, JetStream/account/connection reports, and `$SYS` tenant-stream isolation checks pass (`Failed=0`).
+
+2. **Platform admin smoke + RBAC (`default-platform-user`)** using an isolated temporary stream (`PLATFORM_VERIFY_STREAM`, cleaned up automatically on exit):
+
+```bash
+kubectl exec -n nats nats-util -- /scripts/verify-platform-access.sh
+```
+Expected: Temp stream/consumer create, edit, message get, and denied guardrails (`ACCOUNT.PURGE`, `MSG.DELETE`, `META.>`, `SERVER.>`, `$SYS.>`, `orders.created`) pass (`Failed=0`).
+
+3. **Application least-privilege smoke + RBAC (`default-app-user`)** against `DEFAULT_EVENTS` and `default-worker`:
+
+```bash
+kubectl exec -n nats nats-util -- /scripts/verify-app-access.sh
+```
+Expected: Core `default.verify.ping` req/reply, JetStream `default.events` publish, deduplicated publish, pull + ACK, and all `15` denied admin/meta/foreign-subject guardrails pass (`Failed=0`).
+
+*(Interactive debugging or ad-hoc endpoint override: shell in via `kubectl exec -it -n nats nats-util -- bash`, or pass `env NATS_SERVER="nats://<override>:4222"` before `/scripts/...`. Delete `nats-util` once verification passes so no idle pod sits holding `nats-auth-secret` env vars:)*
+
+```bash
+kubectl delete -n nats -f deploy/k8s/manifests/nats-util-pod.yaml --ignore-not-found
+```
+
+*(Optional Prometheus check: forward `svc/nats-surveyor 7777:7777` and confirm `curl -s http://localhost:7777/metrics | grep -E "nats_(up|survey_|stream_)"` returns `nats_up 1` and `nats_survey_surveyed_count 3`.)*
+
+---
+
+## Optional: External NLB & Workstation CLI Contexts
+
+When an internal L4 LoadBalancer (`-f deploy/k8s/nats/dev-values/nats-lb-values.yaml`) is exposed for Day-2 operator workstations with `nats 0.5.1` installed locally, export `NATS_CLIENT_NLB` and save the three CLI contexts:
 
 ```bash
 export NATS_CLIENT_NLB=$(kubectl get svc nats-svc -n nats -o jsonpath='{.status.loadBalancer.ingress[0].ip}')
 ```
-
-*(If your cloud NLB provisions a DNS hostname instead of an IP, replace `.ip` with `.hostname`. If running `ClusterIP`-only or local KIND without an NLB, set `export NATS_CLIENT_NLB="127.0.0.1"` and run `kubectl port-forward -n nats svc/nats-svc 4222:4222` on non-KIND clusters.)*
-
-Verify raw TCP reachability to the NLB on port `4222` before configuring clients:
-
-```bash
-nc -zv -w 3 "${NATS_CLIENT_NLB}" 4222
-```
-
-Export `NATS_SERVER` and extract the three user passwords from `nats-auth-secret`, then save all three standard NATS CLI contexts pointing to `"nats://${NATS_CLIENT_NLB}:4222"`:
 
 ```bash
 export NATS_SERVER="nats://${NATS_CLIENT_NLB}:4222"
@@ -271,60 +321,19 @@ nats context save nats-default-platform-user-ctx --server="${NATS_SERVER}" --use
 nats context save nats-default-app-user-ctx --server="${NATS_SERVER}" --user="default-app-user" --password="${NATS_DEFAULT_APP_PASSWORD}"
 ```
 
-#### Verify
 ```bash
 nats --context nats-sys-user-ctx rtt 1
 ```
-Expected: Round-trip response from `"nats://${NATS_CLIENT_NLB}:4222"` without `EOF` or `Authorization Violation`.
-
-#### Rollback (Step 4)
-Remove local CLI contexts if saved with the wrong NLB endpoint or credentials:
-```bash
-nats context rm nats-sys-user-ctx -f
-```
-
-```bash
-nats context rm nats-default-platform-user-ctx -f
-```
-
-```bash
-nats context rm nats-default-app-user-ctx -f
-```
-
----
-
-## Step 5: Run Day-0 Smoke + RBAC Verification Scripts
-
-With `NATS_CLIENT_NLB` (or `NATS_SERVER`) exported in your shell, run the three ordered verification scripts from the repository root against `"nats://${NATS_CLIENT_NLB}:4222"`. Each script checks **Tooling/Credentials -> TCP Network -> AuthN (RTT) -> JetStream Readiness -> End-to-End Smoke Test -> RBAC Guardrails** (failing fast on the lowest broken layer):
-
-1. **Cluster & `$SYS` verification (`sys-user`)**:
-
-```bash
-./scripts/verify-sys-access.sh
-```
-Expected: All `$SYS` server ping, cluster list, JetStream/account/connection reports, and `$SYS` tenant-stream isolation checks pass (`Failed=0`).
-
-2. **Platform admin smoke + RBAC (`default-platform-user`)** using an isolated temporary stream (`PLATFORM_VERIFY_STREAM`, cleaned up automatically on exit):
-
-```bash
-./scripts/verify-platform-access.sh
-```
-Expected: Temp stream/consumer create, edit, message get, and denied guardrails (`ACCOUNT.PURGE`, `MSG.DELETE`, `META.>`, `SERVER.>`, `$SYS.>`, `orders.created`) pass (`Failed=0`).
-
-3. **Application least-privilege smoke + RBAC (`default-app-user`)** against `DEFAULT_EVENTS` and `default-worker`:
-
-```bash
-./scripts/verify-app-access.sh
-```
-Expected: Core `default.verify.ping` req/reply, JetStream `default.events` publish, deduplicated publish, pull + ACK, and all `15` denied admin/meta/foreign-subject guardrails pass (`Failed=0`).
-
-*(Optional Prometheus check: forward `svc/nats-surveyor 7777:7777` and confirm `curl -s http://localhost:7777/metrics | grep -E "nats_(up|survey_|stream_)"` returns `nats_up 1` and `nats_survey_surveyed_count 3`.)*
 
 ---
 
 ## Full Day-0 Teardown (Complete Rollback)
 
-If aborting a Day-0 install completely, remove resources in strict reverse order (`Consumer/Stream/Account CRDs -> Ingress -> Helm Releases -> PVCs/Secrets/Namespace -> CLI Contexts`). **Warning**: This action is **permanent and non-rollbackable** once PVCs, PVs, and Secrets are deleted (Phase 1 has no Backup/Restore):
+If aborting a Day-0 install completely, remove resources in strict reverse order (`nats-util -> Consumer/Stream/Account CRDs -> Ingress -> Helm Releases -> PVCs/Secrets/Namespace`). **Warning**: This action is **permanent and non-rollbackable** once PVCs, PVs, and Secrets are deleted (Phase 1 has no Backup/Restore):
+
+```bash
+kubectl delete -n nats -f deploy/k8s/manifests/nats-util-pod.yaml --ignore-not-found
+```
 
 ```bash
 kubectl delete -n nats -f deploy/k8s/nack/defaults/04-default-worker.consumer.yaml --ignore-not-found

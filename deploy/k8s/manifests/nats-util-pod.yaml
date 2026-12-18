@@ -1,0 +1,88 @@
+# On-demand utility Pod in namespace nats for running scripts/ over ClusterIP (nats-svc:4222).
+# Control target endpoint and script behavior via spec.containers[0].env below.
+#
+# Usage:
+#   kubectl apply -n nats -f deploy/k8s/manifests/nats-util-pod.yaml
+#   kubectl wait --for=condition=Ready pod/nats-util -n nats --timeout=60s
+#   kubectl exec -n nats nats-util -- /scripts/verify-sys-access.sh
+#   kubectl exec -n nats nats-util -- /scripts/verify-platform-access.sh
+#   kubectl exec -n nats nats-util -- /scripts/verify-app-access.sh
+#   kubectl exec -it -n nats nats-util -- bash
+#   kubectl delete -n nats -f deploy/k8s/manifests/nats-util-pod.yaml
+apiVersion: v1
+kind: Pod
+metadata:
+  name: nats-util
+  namespace: nats
+  labels:
+    app.kubernetes.io/name: nats-util
+spec:
+  restartPolicy: Always
+  automountServiceAccountToken: false
+  # Uncomment for private registry (e.g. Quay / ECR) pull authentication:
+  # imagePullSecrets:
+  #   - name: quay-pull-secret
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 1000
+    runAsGroup: 1000
+  containers:
+    - name: nats-util
+      image: <registry>/nats-util:0.5.1
+      imagePullPolicy: IfNotPresent
+      env:
+        # Target NATS endpoint: ClusterIP inside nats namespace by default.
+        # Cross-namespace: "nats://nats-svc.nats.svc.cluster.local:4222"
+        # External NLB:    "nats://<nlb-ip-or-dns>:4222"
+        - name: NATS_SERVER
+          value: "nats://nats-svc:4222"
+        # Expected JetStream replica factor for verify-platform-access.sh & enable-app-access.sh.
+        - name: NATS_REPLICAS
+          value: "3"
+        # Namespace and Secret name labels shown in script diagnostic hints.
+        - name: NATS_NAMESPACE
+          value: "nats"
+        - name: NATS_AUTH_SECRET
+          value: "nats-auth-secret"
+        # Writable context & shell home inside readOnlyRootFilesystem container.
+        - name: HOME
+          value: "/tmp"
+        - name: XDG_CONFIG_HOME
+          value: "/tmp"
+        # Optional NLB host fallback used only if NATS_SERVER is unset:
+        # - name: NATS_CLIENT_NLB
+        #   value: ""
+        - name: NATS_SYS_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: nats-auth-secret
+              key: sys-password
+        - name: NATS_DEFAULT_PLATFORM_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: nats-auth-secret
+              key: platform-password
+        - name: NATS_DEFAULT_APP_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: nats-auth-secret
+              key: app-password
+      resources:
+        requests:
+          cpu: 50m
+          memory: 64Mi
+        limits:
+          cpu: 200m
+          memory: 128Mi
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop:
+            - ALL
+      volumeMounts:
+        - name: tmp
+          mountPath: /tmp
+  volumes:
+    - name: tmp
+      emptyDir: {}

@@ -1,6 +1,6 @@
 # Account Management
 
-Standard Helm, NACK, and NATS-guided procedures for tenant account lifecycle operations (`Create`, `Update`, `Delete`). Ensure [Overview](overview.md) prerequisites and `nats-sys-user-ctx` CLI context ([Installation Step 4](../installation.md#step-4-set-up-nlb-endpoint--cli-contexts)) are active first, and follow [Account Standards](../platform-guides/account.md) for quota math.
+Standard Helm, NACK, and NATS-guided procedures for tenant account lifecycle operations (`Create`, `Update`, `Delete`). Ensure [Overview](overview.md) prerequisites and `nats-sys-user-ctx` CLI context ([Optional Workstation CLI Setup](../installation.md#optional-external-nlb--workstation-cli-contexts)) are active first, and follow [Account Standards](../platform-guides/account.md) for quota math.
 
 > **Scope Boundary (Account vs User)**:
 > - **This SOP (`Account Management`)** owns account isolation (`<ACCOUNT>`), JetStream resource quotas (`max_memory`, `max_file`, `max_streams`, `max_consumers`), and NACK `Account` CRDs.

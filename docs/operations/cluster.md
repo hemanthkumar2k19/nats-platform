@@ -4,7 +4,7 @@ Day-2 Helm and NATS-guided procedures strictly for the **NATS Server Cluster (`S
 
 - **Day-0 Initial Setup**: For first-time cluster install, Secrets, CLI context setup, and Smoke tests, see [Day-0 Installation Guide](../installation.md).
 - **Helper Components**: NACK and NATS Surveyor are managed separately in [NACK Management](nack.md) and [Surveyor Management](surveyor.md).
-- **Prerequisites**: Ensure [Overview](overview.md) prerequisites, `NATS_CLIENT_NLB` / connectivity, and `nats-sys-user-ctx` ([Installation Step 4](../installation.md#step-4-set-up-nlb-endpoint--cli-contexts)) are active.
+- **Prerequisites**: Ensure [Overview](overview.md) prerequisites, `NATS_CLIENT_NLB` / connectivity, and `nats-sys-user-ctx` ([Optional Workstation CLI Setup](../installation.md#optional-external-nlb--workstation-cli-contexts)) are active.
 
 ---
 

@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-12-18
+
+### Added
+- Added lightweight multi-stage utility container [deploy/util/Dockerfile](../deploy/util/Dockerfile) (pinned `nats` CLI `v0.5.1`, `bash`, `netcat-openbsd`, `curl`, `jq`, and baked `scripts/` on `alpine:3.21` without Python) and clean on-demand Kubernetes Pod manifest [deploy/k8s/manifests/nats-util-pod.yaml](../deploy/k8s/manifests/nats-util-pod.yaml) (`nats://nats-svc:4222`, `nats-auth-secret` env injection, `automountServiceAccountToken: false`, commented `quay-pull-secret` block) for running Day-0 verification scripts via `kubectl exec` without external NLB or workstation `nats` CLI.
+
+### Changed
+- Made in-cluster `nats-util` Pod execution the primary Step 4 / Step 5 validation path in `docs/installation.md` (with optional workstation NLB/CLI context setup preserved for Day-2 operator hosts, and synced cross-anchors across `docs/operations/{overview,cluster,account,server,user}.md` and `docs/platform-guides/overview.md`).
+- Expanded `deploy/k8s/manifests/nats-util-pod.yaml` env controls (`NATS_SERVER`, `NATS_REPLICAS`, `NATS_NAMESPACE`, `NATS_AUTH_SECRET`, `HOME`, `XDG_CONFIG_HOME`, commented `NATS_CLIENT_NLB`) and added explicit `arm64`, `amd64`, and multi-arch `docker buildx` build guide comments directly inside `deploy/util/Dockerfile`.
+
+### Documentation
+- Updated `docs/installation.md`, `docs/deployment.md`, and `README.md` to document `deploy/util/Dockerfile` and `deploy/k8s/manifests/nats-util-pod.yaml`.
+
 ## 2026-12-15
 
 ### Added

@@ -19,7 +19,8 @@ Standard Helm values and Kubernetes manifests for running a 3-node **NATS JetStr
         |   |-- nack-0.36.0.tgz                   # Official nats/nack chart (0.36.0)
         |   `-- surveyor-0.20.12.tgz              # Official nats/surveyor chart (0.20.12)
         |-- manifests/                            # Platform-agnostic standalone K8s manifests
-        |   `-- nats-surveyor-ingress.yaml        # Optional L7 v1 Ingress (HTTP 7777 /metrics)
+        |   |-- nats-surveyor-ingress.yaml        # Optional L7 v1 Ingress (HTTP 7777 /metrics)
+        |   `-- nats-util-pod.yaml                # Optional on-demand in-cluster verification Pod
         |-- nats/
         |   `-- dev-values/
         |       |-- nats-values.yaml              # 3-node NATS JetStream + static nats.conf accounts
@@ -35,6 +36,8 @@ Standard Helm values and Kubernetes manifests for running a 3-node **NATS JetStr
         `-- nats-surveyor/
             `-- dev-values/
                 `-- nats-surveyor-values.yaml     # NATS Surveyor Prometheus exporter ($SYS metrics)
+    `-- util/
+        `-- Dockerfile                            # Lightweight Alpine image (nats CLI 0.5.1 + bash + scripts/)
 ```
 
 > **Self-Contained Chart Note**: All three upstream Helm charts are vendored as immutable `.tgz` archives under `deploy/k8s/charts/` (no external Helm repo access required). Keep all environment customizations inside `dev-values/`.

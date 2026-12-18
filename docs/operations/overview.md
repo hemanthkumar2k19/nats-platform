@@ -3,7 +3,7 @@
 Standard Operating Procedures (SOP) for SRE and Platform Engineers operating the **NATS JetStream (`R=3`)** cluster and helper components (`namespace: nats`). Underlying Kubernetes worker node lifecycle (node provisioning, cordoning, OS patching) belongs to Kubernetes infrastructure management and is out of scope for these NATS SOPs.
 
 - **Scope & Operating Model**: See [Phase 1 vs Phase 2 Scope](../scope.md) (`GitOps = N/A`, `Backup/Restore = Deferred`, `DR = Not in Scope`, `Encryption = Disabled`) and [Application Onboarding Guide](../app-guides/onboarding/overview.md) (Jira intake + manual SRE review).
-- **Day-0 Initial Setup, Default Resources & Smoke Verification**: Use the dedicated [Installation Guide](../installation.md) (`Namespace/Secrets` -> `Helm deploy` -> `Default NACK CRDs` -> `CLI contexts` -> `./scripts/verify-*.sh` -> `Rollbacks`).
+- **Day-0 Initial Setup, Default Resources & Smoke Verification**: Use the dedicated [Installation Guide](../installation.md) (`Namespace/Secrets` -> `Helm deploy` -> `Default NACK CRDs` -> `nats-util Pod` -> `Verify via kubectl exec` -> `Rollbacks`).
 - **Day-2 Ongoing Operations**: Use the SOPs below (executed manually from Git-tracked manifests, `one command per copy block` with inline `Rollback` steps or irreversibility notes). For live issues, see [Phase 1 Incident Triage](troubleshooting.md).
 
 ---
@@ -64,7 +64,7 @@ Follow the table **top-to-bottom when upgrading infrastructure or adding tenant 
 
 | Order | SOP | Day-2 Operations | Ensure Before Moving to Next Step |
 | --- | --- | --- | --- |
-| **0 (First)** | [Day-0 Installation Guide](../installation.md) | `Initial Install`, `Default CRDs`, `CLI Contexts`, `Smoke + RBAC Verification` | Day-0 completed cleanly and all three `./scripts/verify-*.sh` checks pass. |
+| **0 (First)** | [Day-0 Installation Guide](../installation.md) | `Initial Install`, `Default CRDs`, `nats-util Pod`, `Smoke + RBAC Verification` | Day-0 completed cleanly and all three `./scripts/verify-*.sh` checks pass. |
 | **1** | [Cluster Management](cluster.md) | `Upgrade (.tgz sync)`, `Update`, `Add Node`, `Remove Node`, `Delete` | `3/3` NATS pods `Ready` and `$SYS` / Raft quorum healthy (`./scripts/verify-sys-access.sh`). |
 | **2** | [NACK Management](nack.md) | `Upgrade (.tgz + CRDs)`, `Update Config`, `Restart`, `Delete` | `nack` deployment `1/1 Ready`, CRDs up to date, and controller reconciles cleanly. |
 | **3** | [Surveyor Management](surveyor.md) | `Upgrade (.tgz sync)`, `Update Config & Ingress`, `Restart`, `Delete` | `nats-surveyor` `1/1 Ready` (`expectedServers` matches broker count; `nats_up == 1`). |
