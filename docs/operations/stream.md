@@ -10,12 +10,14 @@ Standard NACK and NATS-guided procedures for JetStream stream lifecycle operatio
 
 | Parameter / Artifact | Convention / Standard (Option A: Suffix-Free CR) | Default Example |
 | --- | --- | --- |
-| Kubernetes CR (`metadata.name`) | `<stream>` lowercase domain name in `namespace: nats` (no `-stream` suffix) | `default-events` |
-| JetStream Name (`spec.name`) | `<STREAM>` (`UPPERCASE_SNAKE_CASE`, immutable) | `DEFAULT_EVENTS` |
-| Account Binding (`spec.account`) | Target NACK `Account` CR `metadata.name` (`<account>`) | `default` |
+| Kubernetes CR (`metadata.name`) | `<stream>` lowercase domain name in `namespace: nats` (no `-stream` suffix for tenant CRs) | `default-stream` |
+| JetStream Name (`spec.name`) | `<STREAM>` (`UPPERCASE_SNAKE_CASE`, immutable) | `DEFAULT_STREAM` |
+| Account Binding (`spec.account`) | Target NACK `Account` CR `metadata.name` (`<account>`) | `default-account` |
 | Tenant CRD File Path | `deploy/k8s/nack/tenants/<account>/streams/<stream>.yaml` | `deploy/k8s/nack/defaults/03-default-events.stream.yaml` |
 | Storage & Replication | `storage: file`, `replicas: 3` | `file`, `replicas: 3` |
 | Retention & Limits | Bounded `maxBytes`, `maxMsgs`, `maxAge` (`retention: limits`, `discard: old`) | `256MiB` (`268435456`), `10000`, `72h` |
+
+For `DEFAULT`, the account slug is `default` for paths and CLI contexts, while `spec.account` and Account CRD references use `default-account`.
 
 ---
 
@@ -34,7 +36,7 @@ Expected: Local repository clean and synced with target branch.
 ```bash
 kubectl get accounts -n nats
 ```
-Expected: Target NACK `Account` CR (e.g., `default`) shows `Ready=True`.
+Expected: Target NACK `Account` CR (e.g., `default-account`) shows `Ready=True`.
 
 ```bash
 nats --context nats-<account>-platform-user-ctx account info
@@ -47,7 +49,7 @@ nats --context nats-<account>-platform-user-ctx stream ls
 Expected: Confirm proposed `spec.subjects` do not overlap with any existing stream in the same account.
 
 #### Step 1: Create Stream Manifest
-Copy [deploy/k8s/nack/defaults/03-default-events.stream.yaml](../../deploy/k8s/nack/defaults/03-default-events.stream.yaml) to `deploy/k8s/nack/tenants/<account>/streams/<stream>.yaml` and set `metadata.name: <stream>`, `metadata.namespace: nats`, `spec.name: <STREAM>`, `spec.subjects`, `spec.account: <account>`, `storage: file`, `replicas: 3`, and bounded retention (`maxAge`, `maxMsgs`, `maxBytes`).
+Copy [deploy/k8s/nack/defaults/03-default-events.stream.yaml](../../deploy/k8s/nack/defaults/03-default-events.stream.yaml) to `deploy/k8s/nack/tenants/<account>/streams/<stream>.yaml` and set `metadata.name: <stream>`, `metadata.namespace: nats`, `spec.name: <STREAM>`, `spec.subjects`, `spec.account` (the target Account CRD name), `storage: file`, `replicas: 3`, and bounded retention (`maxAge`, `maxMsgs`, `maxBytes`).
 
 #### Step 2: Dry-Run, Apply & Wait for NACK Reconciliation
 ```bash

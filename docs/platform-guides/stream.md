@@ -14,9 +14,9 @@ Triggered by [Stream Onboarding Intake](../app-guides/onboarding/stream-intake.m
 
 | Intake Ref & Field | Target File / Artifact | Target Field / Key | Validation, Conversion & Rationale | Default |
 | --- | --- | --- | --- | --- |
-| F1: Account Name (STR-01..03) | deploy/k8s/nack/tenants/`<account>`/streams/`<stream>`.yaml | `spec.account` | Convert Account ID to lowercase kebab-case `<account>` (must be Ready=True) | default |
-| F2: Stream Name (STR-01..03) | deploy/k8s/nack/tenants/`<account>`/streams/`<stream>`.yaml | `spec.name` | Uppercase snake-case `<STREAM>` (immutable after create) | DEFAULT_EVENTS |
-| F2: Stream Name (STR-01..03) | deploy/k8s/nack/tenants/`<account>`/streams/`<stream>`.yaml | `metadata.name` | Lowercase kebab-case `<stream>` (no -stream suffix) | default-events |
+| F1: Account Name (STR-01..03) | deploy/k8s/nack/tenants/`<account>`/streams/`<stream>`.yaml | `spec.account` | Use the Account CRD name (must be Ready=True; DEFAULT uses default-account) | default-account |
+| F2: Stream Name (STR-01..03) | deploy/k8s/nack/tenants/`<account>`/streams/`<stream>`.yaml | `spec.name` | Uppercase snake-case `<STREAM>` (immutable after create) | DEFAULT_STREAM |
+| F2: Stream Name (STR-01..03) | deploy/k8s/nack/tenants/`<account>`/streams/`<stream>`.yaml | `metadata.name` | Lowercase kebab-case `<stream>` (no -stream suffix for tenant CRs; baseline uses default-stream) | default-stream |
 | F4: Captured Subject Filter(s) (STR-01..02) | deploy/k8s/nack/tenants/`<account>`/streams/`<stream>`.yaml | `spec.subjects[]` | Validated per [Subject Standards](subject.md#11-naming-wildcard-versioning--form-enforcement-rules); disjoint inside Account | `["default.*"]` |
 | F5: Stream Purpose / Description (STR-01) | deploy/k8s/nack/tenants/`<account>`/streams/`<stream>`.yaml | `spec.description` | Optional brief description string | - |
 | F7: Retention Policy (STR-01..02) | deploy/k8s/nack/tenants/`<account>`/streams/`<stream>`.yaml | `spec.retention` | limits (default), workqueue, or interest (with SRE review) | limits |

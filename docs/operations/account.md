@@ -14,7 +14,7 @@ Standard Helm, NACK, and NATS-guided procedures for tenant account lifecycle ope
 | Resource / Parameter | Convention / Rule | Default Example |
 | --- | --- | --- |
 | NATS Account Name (`spec.name`) | `<ACCOUNT>` (`UPPERCASE_SNAKE_CASE`; `$SYS` reserved) | `DEFAULT` |
-| NACK Account CRD (`metadata.name`) | `<account>` (lowercase domain slug, no `-account` suffix) | `default` |
+| NACK Account CRD (`metadata.name`) | `<account>` (lowercase domain slug, no `-account` suffix for tenants) | `default-account` |
 | Tenant CRD File Path | `deploy/k8s/nack/tenants/<account>/account.yaml` | `deploy/k8s/nack/defaults/01-default.account.yaml` |
 | JetStream File Quota | `max_file: << <CLUSTER_GB>GB >>` (`R=3` cluster-wide = `3x` per-node) | `180GB` (`60GB`/node inside `210Gi` `fileStore.maxSize`) |
 
@@ -164,7 +164,7 @@ kubectl apply -n nats -f deploy/k8s/nack/tenants/<account>/account.yaml
 
 Decommissions a tenant account `<ACCOUNT>` safely. **Rules**:
 - Never delete `$SYS`.
-- Keep `DEFAULT` (`default`) for reference/smoke-testing.
+- Keep `DEFAULT` (`default-account`) for reference/smoke-testing.
 - Always delete NACK `Consumer`, `Stream`, and `Account` CRDs **before** removing the account from `nats-values.yaml` so JetStream streams are cleaned up and NACK does not crash-loop on invalid credentials.
 
 #### Pre-Check

@@ -12,7 +12,7 @@ Local development options aligned with the Phase 1 cluster (`nats:2.15.3-alpine`
 | **Runtime Needed** | Docker/Podman or local `nats-server` binary | Docker/Podman, `kind`, `kubectl`, `helm`, `nats` CLI `0.5.1` |
 | **Endpoint** | `nats://127.0.0.1:4222` (monitor `:8222`) | `nats://127.0.0.1:4222` via `NodePort 30222` (monitor `:8222` via `30822`) |
 | **AuthN / AuthZ** | None (unauthenticated; allows all JetStream calls) | 3-tier SBAC enabled (`default-app-user` from Secret `default-app-auth`) |
-| **Streams & Consumers** | Auto-created by test fixtures if needed | Pre-provisioned declaratively by NACK (`DEFAULT_EVENTS`, `default-worker`) |
+| **Streams & Consumers** | Auto-created by test fixtures if needed | Pre-provisioned declaratively by NACK (`DEFAULT_STREAM`, `default-consumer`) |
 | **Setup Guide** | Section 2 below (`~1` min) | [deploy/local/local_setup.md](../../deploy/local/local_setup.md) (`~5` min) |
 
 > [!WARNING]
@@ -41,8 +41,8 @@ Quick health and CLI check (optional `nats` CLI `0.5.1`):
 
 ```bash
 curl -s http://127.0.0.1:8222/jsz | head -n 15
-nats --server nats://127.0.0.1:4222 stream add DEFAULT_EVENTS --subjects="default.*" --storage=file --retention=limits --discard=old --defaults
-nats --server nats://127.0.0.1:4222 consumer add DEFAULT_EVENTS default-worker --pull --deliver=all --ack=explicit --filter="default.events" --max-deliver=5 --defaults
+nats --server nats://127.0.0.1:4222 stream add DEFAULT_STREAM --subjects="default.*" --storage=file --retention=limits --discard=old --defaults
+nats --server nats://127.0.0.1:4222 consumer add DEFAULT_STREAM default-consumer --pull --deliver=all --ack=explicit --filter="default.events" --max-deliver=5 --defaults
 ```
 
 ---
@@ -57,8 +57,8 @@ Once running, connect your app locally using the provisioned `default-app-user` 
 export NATS_SERVERS="nats://127.0.0.1:4222"
 export NATS_AUTH_USER="default-app-user"
 export NATS_AUTH_PASSWORD=$(kubectl get secret default-app-auth -n nats -o jsonpath='{.data.password}' | base64 -d)
-export NATS_STREAM_NAME="DEFAULT_EVENTS"
-export NATS_CONSUMER_NAME="default-worker"
+export NATS_STREAM_NAME="DEFAULT_STREAM"
+export NATS_CONSUMER_NAME="default-consumer"
 ```
 
 Next: configure your SDK connection options per [Client Setup Guide](client-setup.md) and durable pull consumer binding per [Consumer Guide](consumer-guide.md).

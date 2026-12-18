@@ -10,9 +10,9 @@ Triggered by [Consumer Onboarding Intake](../app-guides/onboarding/consumer-inta
 
 | Intake Ref & Field | Target File / Artifact | Target Field / Key | Validation, Scaling Rule & Rationale | Default |
 | --- | --- | --- | --- | --- |
-| F1: Account Name (CON-01..03) | deploy/k8s/nack/tenants/`<account>`/consumers/`<consumer>`.yaml | `spec.account` | Convert Account ID to lowercase kebab-case `<account>` (must be Ready=True) | default |
-| F2: Parent Stream Name (CON-01..03) | deploy/k8s/nack/tenants/`<account>`/consumers/`<consumer>`.yaml | `spec.streamName` | Parent Stream `spec.name` (must be Ready=True; immutable) | DEFAULT_EVENTS |
-| F3: Consumer Name (CON-01..03) | deploy/k8s/nack/tenants/`<account>`/consumers/`<consumer>`.yaml | `spec.durableName`, `metadata.name` | Lowercase kebab-case `<service>-<role>` (no -consumer suffix; shared per worker pool; immutable) | default-worker |
+| F1: Account Name (CON-01..03) | deploy/k8s/nack/tenants/`<account>`/consumers/`<consumer>`.yaml | `spec.account` | Use the Account CRD name (must be Ready=True; DEFAULT uses default-account) | default-account |
+| F2: Parent Stream Name (CON-01..03) | deploy/k8s/nack/tenants/`<account>`/consumers/`<consumer>`.yaml | `spec.streamName` | Parent Stream `spec.name` (must be Ready=True; immutable) | DEFAULT_STREAM |
+| F3: Consumer Name (CON-01..03) | deploy/k8s/nack/tenants/`<account>`/consumers/`<consumer>`.yaml | `spec.durableName`, `metadata.name` | Lowercase kebab-case `<service>-<role>` (no -consumer suffix for tenant CRs; shared per worker pool; immutable; baseline uses default-consumer) | default-consumer |
 | F4: Consuming Service User (CON-01..03) | deploy/k8s/nats/dev-values/nats-values.yaml | `permissions.publish.allow` | Sync `$JS.API.CONSUMER.MSG.NEXT.<STREAM>.<CONSUMER>`, `$JS.ACK.<STREAM>.<CONSUMER>.>`, `$JS.API.CONSUMER.INFO.<STREAM>.<CONSUMER>` ([User Standards](user.md)) | default-app-user ACLs |
 | F6: Filter Subject(s) (CON-01..02) | deploy/k8s/nack/tenants/`<account>`/consumers/`<consumer>`.yaml | `spec.filterSubject` or `spec.filterSubjects[]` | Narrowest disjoint subset (< 300 patterns) inside parent Stream per [Subject Standards](subject.md#11-naming-wildcard-versioning--form-enforcement-rules) (immutable) | `default.events` |
 | F7: Delivery Start Policy (CON-01..02) | deploy/k8s/nack/tenants/`<account>`/consumers/`<consumer>`.yaml | `spec.deliverPolicy` | all / new / last / lastPerSubject / byStartSequence / byStartTime (immutable) | all |

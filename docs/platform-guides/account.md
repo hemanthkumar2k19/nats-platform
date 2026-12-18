@@ -18,7 +18,7 @@ Triggered by [Account Onboarding Intake](../app-guides/onboarding/account-intake
 | --- | --- | --- | --- | --- |
 | F1: Account / Domain Name (ACC-01..03) | deploy/k8s/nats/dev-values/nats-values.yaml | `config.merge.accounts.<ACCOUNT>` | Uppercase snake-case (replace `-` with `_`, e.g., PAYMENTS_SANDBOX) | DEFAULT |
 | F1: Account / Domain Name (ACC-01..03) | deploy/k8s/nack/tenants/`<account>`/account.yaml | `spec.name` | Matches `<ACCOUNT>` in nats-values.yaml | DEFAULT |
-| F1: Account / Domain Name (ACC-01, ACC-03) | deploy/k8s/nack/tenants/`<account>`/account.yaml | `metadata.name` | Lowercase kebab-case (replace `_` with `-`, no -account suffix) | default |
+| F1: Account / Domain Name (ACC-01, ACC-03) | deploy/k8s/nack/tenants/`<account>`/account.yaml | `metadata.name` | Lowercase kebab-case (replace `_` with `-`, no -account suffix for tenant CRs; baseline uses default-account) | default-account |
 | F1: Account / Domain Name (ACC-01, ACC-03) | nats-values.yaml, Secret/nats-auth-secret, Secret/`<account>`-platform-auth | `<account>-platform-user`, `NATS_<ACCOUNT_UPPER>_PLATFORM_PASSWORD`, `user` / `password` | Auto-provision NACK controller user and Secrets | default-platform-user |
 | F4: Usable Retained Storage (GB) (ACC-01..02) | deploy/k8s/nats/dev-values/nats-values.yaml | `jetstream.max_file` | Usable GB x 3 unquoted (`<< 90GB >>`); `sum(all max_file / 3) <= 178Gi` (~131 GB usable/node or ~393 GB cluster `max_file` left after DEFAULT) | `<< 180GB >>` |
 | F5: Expected Number of Streams (ACC-01..02) | deploy/k8s/nats/dev-values/nats-values.yaml | `jetstream.max_streams` | Bounded integer (Small 5, Default 10, Medium 25; never -1) | 10 |

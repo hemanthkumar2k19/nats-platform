@@ -18,7 +18,7 @@ Every command is separated into its own single-line copy block, with **inline Ro
 [Step 2] Deploy NATS (2.15.3), NACK (0.36.0), and NATS Surveyor (0.20.12)
    |
    v
-[Step 3] Apply default NACK CRDs (default Account -> default-events Stream -> default-worker Consumer)
+[Step 3] Apply default NACK CRDs (default-account Account -> default-stream Stream -> default-consumer Consumer)
    |
    v
 [Step 4] Deploy on-demand nats-util validation Pod (nats://nats-svc:4222)
@@ -172,14 +172,14 @@ kubectl delete namespace nats --ignore-not-found
 
 ## Step 3: Provision Default Account, Stream & Consumer
 
-Apply the baseline NACK CRDs in dependency order (`Account` -> wait `Ready` -> `Stream` -> `Consumer`) so NACK creates `DEFAULT_EVENTS` (`replicas: 3`, `default.*`) and durable pull worker `default-worker` (`default.events`).
+Apply the baseline NACK CRDs in dependency order (`Account` -> wait `Ready` -> `Stream` -> `Consumer`) so NACK creates `DEFAULT_STREAM` (`replicas: 3`, `default.*`) and durable pull worker `default-consumer` (`default.events`).
 
 ```bash
 kubectl apply -n nats -f deploy/k8s/nack/defaults/01-default.account.yaml
 ```
 
 ```bash
-kubectl wait --for=condition=Ready account/default -n nats --timeout=60s
+kubectl wait --for=condition=Ready account/default-account -n nats --timeout=60s
 ```
 
 ```bash
@@ -187,7 +187,7 @@ kubectl apply -n nats -f deploy/k8s/nack/defaults/03-default-events.stream.yaml
 ```
 
 ```bash
-kubectl wait --for=condition=Ready stream/default-events -n nats --timeout=60s
+kubectl wait --for=condition=Ready stream/default-stream -n nats --timeout=60s
 ```
 
 ```bash
@@ -195,16 +195,16 @@ kubectl apply -n nats -f deploy/k8s/nack/defaults/04-default-worker.consumer.yam
 ```
 
 ```bash
-kubectl wait --for=condition=Ready consumer/default-worker -n nats --timeout=60s
+kubectl wait --for=condition=Ready consumer/default-consumer -n nats --timeout=60s
 ```
 
-*(Note: For local/standalone testing without NACK CRDs, `./scripts/enable-app-access.sh provision` creates equivalent `DEFAULT_EVENTS` and `default-worker` resources via `nats` CLI. Never mix both when NACK `--control-loop` is active.)*
+*(Note: For local/standalone testing without NACK CRDs, `./scripts/enable-app-access.sh provision` creates equivalent `DEFAULT_STREAM` and `default-consumer` resources via `nats` CLI. Never mix both when NACK `--control-loop` is active.)*
 
 #### Verify
 ```bash
 kubectl get accounts,streams,consumers -n nats
 ```
-Expected: `account/default`, `stream/default-events`, and `consumer/default-worker` all report `READY=True`.
+Expected: `account/default-account`, `stream/default-stream`, and `consumer/default-consumer` all report `READY=True`.
 
 #### Rollback (Step 3)
 Delete default CRDs in reverse dependency order (`Consumer -> Stream -> Account`):
@@ -271,7 +271,7 @@ kubectl exec -n nats nats-util -- /scripts/verify-platform-access.sh
 ```
 Expected: Temp stream/consumer create, edit, message get, and denied guardrails (`ACCOUNT.PURGE`, `MSG.DELETE`, `META.>`, `SERVER.>`, `$SYS.>`, `orders.created`) pass (`Failed=0`).
 
-3. **Application least-privilege smoke + RBAC (`default-app-user`)** against `DEFAULT_EVENTS` and `default-worker`:
+3. **Application least-privilege smoke + RBAC (`default-app-user`)** against `DEFAULT_STREAM` and `default-consumer`:
 
 ```bash
 kubectl exec -n nats nats-util -- /scripts/verify-app-access.sh

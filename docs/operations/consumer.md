@@ -13,11 +13,13 @@ Standard NACK and NATS-guided procedures for durable JetStream consumer lifecycl
 
 | Parameter / Artifact | Convention / Standard (Option A: Suffix-Free CR) | Default Example |
 | --- | --- | --- |
-| Kubernetes CR (`metadata.name`) | `<consumer>` (`<service>-<role>`) lowercase kebab-case in `namespace: nats` (no `-consumer` suffix) | `default-worker` |
-| JetStream Durable (`spec.durableName`) | `<CONSUMER>` matching `metadata.name` (lowercase kebab-case, immutable) | `default-worker` |
-| Stream & Account Binding | `spec.streamName` (`<STREAM>`), `spec.account` (`<account>`) | `DEFAULT_EVENTS`, `default` |
+| Kubernetes CR (`metadata.name`) | `<consumer>` (`<service>-<role>`) lowercase kebab-case in `namespace: nats` (no `-consumer` suffix for tenant CRs) | `default-consumer` |
+| JetStream Durable (`spec.durableName`) | `<CONSUMER>` matching `metadata.name` (lowercase kebab-case, immutable) | `default-consumer` |
+| Stream & Account Binding | `spec.streamName` (`<STREAM>`), `spec.account` (`<account>`) | `DEFAULT_STREAM`, `default-account` |
 | Tenant CRD File Path | `deploy/k8s/nack/tenants/<account>/consumers/<consumer>.yaml` | `deploy/k8s/nack/defaults/04-default-worker.consumer.yaml` |
 | Delivery & Ack Policy | Pull consumer (`deliverSubject: ""`), `ackPolicy: explicit` | `deliverPolicy: all`, `ackWait: 30s`, `maxDeliver: 5` |
+
+For `DEFAULT`, use the `default` account slug for paths and CLI contexts, and `default-account` for `spec.account` and Account CRD references.
 
 ---
 
@@ -46,7 +48,7 @@ Expected: Current `Consumers` count is below `Max Consumers` (e.g., `50` in `DEF
 Verify that `<username>` (`<service>-app-user`) SBAC permissions in `deploy/k8s/nats/dev-values/nats-values.yaml` include `$JS.API.CONSUMER.MSG.NEXT.<STREAM>.<CONSUMER>`, `$JS.ACK.<STREAM>.<CONSUMER>.>`, and `$JS.API.CONSUMER.INFO.<STREAM>.<CONSUMER>` (update ACLs via [User Update](user.md#option-a-update-permissions-allow--deny-acls----zero-downtime-sighup) if adding a new consumer).
 
 #### Step 1: Create Consumer Manifest
-Copy [deploy/k8s/nack/defaults/04-default-worker.consumer.yaml](../../deploy/k8s/nack/defaults/04-default-worker.consumer.yaml) to `deploy/k8s/nack/tenants/<account>/consumers/<consumer>.yaml` and set `metadata.name: <consumer>`, `metadata.namespace: nats`, `spec.streamName: <STREAM>`, `spec.durableName: <consumer>`, `spec.account: <account>`, `deliverPolicy`, `filterSubject` (or `filterSubjects`), `ackPolicy: explicit`, `ackWait`, and `maxDeliver`.
+Copy [deploy/k8s/nack/defaults/04-default-worker.consumer.yaml](../../deploy/k8s/nack/defaults/04-default-worker.consumer.yaml) to `deploy/k8s/nack/tenants/<account>/consumers/<consumer>.yaml` and set `metadata.name: <consumer>`, `metadata.namespace: nats`, `spec.streamName: <STREAM>`, `spec.durableName: <consumer>`, `spec.account` (the target Account CRD name), `deliverPolicy`, `filterSubject` (or `filterSubjects`), `ackPolicy: explicit`, `ackWait`, and `maxDeliver`.
 
 #### Step 2: Dry-Run, Apply & Wait for NACK Reconciliation
 ```bash

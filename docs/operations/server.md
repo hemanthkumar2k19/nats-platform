@@ -135,9 +135,9 @@ nats --context nats-sys-user-ctx server ls
 ```bash
 nats --context nats-sys-user-ctx server report jetstream
 ```
-*(If `DEFAULT_EVENTS` is deployed, verify all `3` replicas are synchronized:)*
+*(If `DEFAULT_STREAM` is deployed, verify all `3` replicas are synchronized:)*
 ```bash
-nats --context nats-default-platform-user-ctx stream info DEFAULT_EVENTS
+nats --context nats-default-platform-user-ctx stream info DEFAULT_STREAM
 ```
 
 #### Rollback
