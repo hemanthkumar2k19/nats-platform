@@ -12,6 +12,7 @@
 - Updated `scripts/verify-app-access.sh` defaults to `DEFAULT_STREAM` / `default-consumer` (with optional `NATS_STREAM_NAME` / `NATS_CONSUMER_NAME` / `NATS_EVENT_SUBJECT` env overrides) matching the reverted default CRDs (`01-default.account.yaml`, `03-default-events.stream.yaml`, `04-default-worker.consumer.yaml`).
 
 ### Documentation
+- Reworked [AGENTS.md](../AGENTS.md) into compact repository implementation and maintenance instructions covering configuration, scripts, source code, related documentation updates, change records, and validation, with platform design decisions governed by the relevant project context.
 - Updated `docs/installation.md`, `docs/deployment.md`, and `README.md` to document `deploy/util/Dockerfile` and `deploy/k8s/manifests/nats-util-pod.yaml`.
 
 ## 2026-12-15
