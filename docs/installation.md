@@ -278,7 +278,7 @@ kubectl exec -n nats nats-util -- /scripts/verify-app-access.sh
 ```
 Expected: Core `default.verify.ping` req/reply, JetStream `default.events` publish, deduplicated publish, pull + ACK, and all `15` denied admin/meta/foreign-subject guardrails pass (`Failed=0`).
 
-*(Interactive debugging or ad-hoc endpoint override: shell in via `kubectl exec -it -n nats nats-util -- bash`, or pass `env NATS_SERVER="nats://<override>:4222"` before `/scripts/...`. Optional Prometheus check: forward `svc/nats-surveyor 7777:7777` and confirm `curl -s http://localhost:7777/metrics | grep -E "nats_(up|survey_|stream_)"` returns `nats_up 1` and `nats_survey_surveyed_count 3`.)*
+*(Interactive debugging or ad-hoc endpoint override: shell in via `kubectl exec -it -n nats nats-util -- sh`, or pass `env NATS_SERVER="nats://<override>:4222"` before `/scripts/...`. Optional Prometheus check: forward `svc/nats-surveyor 7777:7777` and confirm `curl -s http://localhost:7777/metrics | grep -E "nats_(up|survey_|stream_)"` returns `nats_up 1` and `nats_survey_surveyed_count 3`.)*
 
 ---
 

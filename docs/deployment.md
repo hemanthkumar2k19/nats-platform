@@ -117,7 +117,7 @@ flowchart TD
 | Deployment | nats-surveyor | Optional Prometheus exporter polling 3 NATS brokers | 1 replica (0.9.13); polls $SYS as sys-user for accounts, raftz, and jsz=all on port 7777; 50m/64Mi -> 200m/128Mi, no pod affinity (shares node headroom). |
 | Service | nats-surveyor | Exposes Surveyor /metrics and /healthz endpoints | ClusterIP on port 7777; chart ServiceMonitor and v1beta1 Ingress remain disabled by default. Apply optional deploy/k8s/manifests/nats-surveyor-ingress.yaml (networking.k8s.io/v1) for external L7 HTTP:7777 scraping. |
 | ServiceAccount | nats-surveyor | Kubernetes identity for the Surveyor pod (requires no K8s API access) | Created by chart default (serviceAccount.create: true) with no Role or ClusterRole attached; disabling it (create: false) falls back to namespace default SA with no functional impact, and automountServiceAccountToken: false can be set to skip token mounting. |
-| Pod (On-Demand) | nats-util | Temporary in-cluster CLI + Bash test runner (`nats-svc:4222`) | Defined in deploy/k8s/manifests/nats-util-pod.yaml (built from deploy/util/Dockerfile); reads `nats-auth-secret` via env (`automountServiceAccountToken: false`) and runs `./scripts/verify-*.sh` without NLB or jump-host CLI. |
+| Pod (On-Demand) | nats-util | Temporary in-cluster CLI + Shell test runner (`nats-svc:4222`) | Defined in deploy/k8s/manifests/nats-util-pod.yaml (built from deploy/util/Dockerfile); reads `nats-auth-secret` via env (`automountServiceAccountToken: false`) and runs `./scripts/verify-*.sh` without NLB or jump-host CLI. |
 
 Disabled chart defaults not created in this setup: nats-box Deployment, nats-box-contexts Secret, and promExporter sidecar in nats/nats; jetstream advisory ConfigMap and ServiceMonitor in nats/surveyor.
 

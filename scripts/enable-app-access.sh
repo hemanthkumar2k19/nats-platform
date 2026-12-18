@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/sh
 # ==============================================================================
 # enable-app-access.sh - Pre-flight, provision, and smoke-verify DEFAULT JetStream
 #
@@ -15,7 +15,7 @@
 #   NATS_DEFAULT_PLATFORM_PASSWORD=<pwd> ./scripts/enable-app-access.sh [provision|status|cleanup]
 #   NATS_SERVER=nats://127.0.0.1:4222 NATS_REPLICAS=3 ./scripts/enable-app-access.sh provision
 # ==============================================================================
-set -euo pipefail
+set -eu
 
 DEFAULT_HOST="${NATS_CLIENT_NLB:-127.0.0.1}"
 SERVER="${NATS_SERVER:-nats://${DEFAULT_HOST}:4222}"
@@ -48,7 +48,7 @@ parse_endpoint() {
   raw="${raw%%/*}"
   local host="${raw%:*}"
   local port="${raw##*:}"
-  if [[ "$host" == "$raw" || -z "$port" ]]; then
+  if [ "$host" = "$raw" ] || [ -z "$port" ]; then
     port="4222"
   fi
   printf '%s %s' "$host" "$port"
@@ -69,11 +69,11 @@ check_tcp() {
 
 resolve_password() {
   local val="${NATS_DEFAULT_PLATFORM_PASSWORD:-}"
-  if [[ -z "$val" ]] && command -v kubectl >/dev/null 2>&1; then
+  if [ -z "$val" ] && command -v kubectl >/dev/null 2>&1; then
     val="$(kubectl -n "$SECRET_NS" get secret "$SECRET_NAME" \
       -o "jsonpath={.data['${SECRET_KEY}']}" 2>/dev/null | base64 -d 2>/dev/null || true)"
   fi
-  if [[ -z "$val" ]]; then
+  if [ -z "$val" ]; then
     echo "[FAIL] Layer 0 (Credentials): ${ENV_VAR_NAME} is not set and could not be read from Secret ${SECRET_NS}/${SECRET_NAME} (key: ${SECRET_KEY})." >&2
     echo "       Hint: Export ${ENV_VAR_NAME} or configure kubectl context access." >&2
     exit 1
@@ -104,7 +104,9 @@ fi
 PASSWORD="$(resolve_password)"
 echo "  [PASS] Layer 0 (Tooling & Credentials): nats CLI + password resolved"
 
-read -r HOST PORT <<< "$(parse_endpoint)"
+HOST_PORT="$(parse_endpoint)"
+HOST="${HOST_PORT% *}"
+PORT="${HOST_PORT#* }"
 if ! check_tcp "$HOST" "$PORT"; then
   echo "  [FAIL] Layer 1 (Network): TCP connection to ${HOST}:${PORT} failed." >&2
   echo "         Hint: Verify kubectl port-forward, NodePort/LB endpoint, firewall, or DNS." >&2
@@ -139,7 +141,7 @@ fi
 echo "  [PASS] Layer 3 (JetStream Readiness): JetStream API healthy for DEFAULT account"
 
 echo ""
-if [[ "$ACTION" == "cleanup" ]]; then
+if [ "$ACTION" = "cleanup" ]; then
   echo "[Cleanup] Removing ${CONSUMER_NAME} and ${STREAM_NAME}..."
   nats --context="$CTX_NAME" consumer rm "$STREAM_NAME" "$CONSUMER_NAME" -f >/dev/null 2>&1 || true
   nats --context="$CTX_NAME" stream rm "$STREAM_NAME" -f >/dev/null 2>&1 || true
@@ -147,7 +149,7 @@ if [[ "$ACTION" == "cleanup" ]]; then
   exit 0
 fi
 
-if [[ "$ACTION" == "status" ]]; then
+if [ "$ACTION" = "status" ]; then
   echo "[Status] Stream ${STREAM_NAME}:"
   nats --context="$CTX_NAME" stream info "$STREAM_NAME"
   echo ""

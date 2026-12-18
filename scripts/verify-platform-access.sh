@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/sh
 # ==============================================================================
 # verify-platform-access.sh - Smoke + RBAC test for default-platform-user
 #
@@ -16,7 +16,7 @@
 # Usage:
 #   NATS_DEFAULT_PLATFORM_PASSWORD=<pwd> ./scripts/verify-platform-access.sh
 # ==============================================================================
-set -euo pipefail
+set -eu
 
 DEFAULT_HOST="${NATS_CLIENT_NLB:-127.0.0.1}"
 SERVER="${NATS_SERVER:-nats://${DEFAULT_HOST}:4222}"
@@ -50,7 +50,7 @@ parse_endpoint() {
   raw="${raw%%/*}"
   local host="${raw%:*}"
   local port="${raw##*:}"
-  if [[ "$host" == "$raw" || -z "$port" ]]; then
+  if [ "$host" = "$raw" ] || [ -z "$port" ]; then
     port="4222"
   fi
   printf '%s %s' "$host" "$port"
@@ -71,11 +71,11 @@ check_tcp() {
 
 resolve_password() {
   local val="${NATS_DEFAULT_PLATFORM_PASSWORD:-}"
-  if [[ -z "$val" ]] && command -v kubectl >/dev/null 2>&1; then
+  if [ -z "$val" ] && command -v kubectl >/dev/null 2>&1; then
     val="$(kubectl -n "$SECRET_NS" get secret "$SECRET_NAME" \
       -o "jsonpath={.data['${SECRET_KEY}']}" 2>/dev/null | base64 -d 2>/dev/null || true)"
   fi
-  if [[ -z "$val" ]]; then
+  if [ -z "$val" ]; then
     echo "[FAIL] Layer 0 (Credentials): ${ENV_VAR_NAME} is not set and could not be read from Secret ${SECRET_NS}/${SECRET_NAME} (key: ${SECRET_KEY})." >&2
     echo "       Hint: Export ${ENV_VAR_NAME} or configure kubectl context access." >&2
     exit 1
@@ -127,7 +127,7 @@ run_denied() {
   if echo "$out" | grep -qiE "Permissions Violation|authorization violation|not authorized"; then
     echo "[PASS] (Blocked)"
     PASSED=$((PASSED + 1))
-  elif [[ "$rc" -eq 0 ]]; then
+  elif [ "$rc" -eq 0 ]; then
     echo "[FAIL] (Expected deny, succeeded!)"
     echo "    -> $out"
     FAILED=$((FAILED + 1))
@@ -153,7 +153,9 @@ fi
 PASSWORD="$(resolve_password)"
 echo "  [PASS] Layer 0 (Tooling & Credentials): nats CLI + password resolved"
 
-read -r HOST PORT <<< "$(parse_endpoint)"
+HOST_PORT="$(parse_endpoint)"
+HOST="${HOST_PORT% *}"
+PORT="${HOST_PORT#* }"
 if ! check_tcp "$HOST" "$PORT"; then
   echo "  [FAIL] Layer 1 (Network): TCP connection to ${HOST}:${PORT} failed." >&2
   echo "         Hint: Verify kubectl port-forward, NodePort/LB endpoint, firewall, or DNS." >&2
@@ -265,6 +267,6 @@ echo "========================================================================"
 echo " SUMMARY: Passed=${PASSED} | Failed=${FAILED}"
 echo "========================================================================"
 
-if [[ "$FAILED" -gt 0 ]]; then
+if [ "$FAILED" -gt 0 ]; then
   exit 1
 fi

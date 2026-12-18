@@ -7,7 +7,7 @@
 #   kubectl exec -n nats nats-util -- /scripts/verify-sys-access.sh
 #   kubectl exec -n nats nats-util -- /scripts/verify-platform-access.sh
 #   kubectl exec -n nats nats-util -- /scripts/verify-app-access.sh
-#   kubectl exec -it -n nats nats-util -- bash
+#   kubectl exec -it -n nats nats-util -- sh
 #   kubectl delete -n nats -f deploy/k8s/manifests/nats-util-pod.yaml
 apiVersion: v1
 kind: Pod

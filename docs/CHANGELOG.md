@@ -8,6 +8,7 @@
 ### Changed
 - Added explicit `Step 6: Stop & Remove the nats-util Pod` cleanup to `docs/installation.md`, made in-cluster `nats-util` Pod execution the primary Step 4 / Step 5 validation path (preserving optional workstation NLB/CLI context setup and syncing cross-anchors across `docs/operations/{overview,cluster,account,server,user}.md` and `docs/platform-guides/overview.md`).
 - Expanded `deploy/k8s/manifests/nats-util-pod.yaml` env controls (`NATS_SERVER`, `NATS_REPLICAS`, `NATS_NAMESPACE`, `NATS_AUTH_SECRET`, `HOME`, `XDG_CONFIG_HOME`, commented `NATS_CLIENT_NLB`) and simplified `deploy/util/Dockerfile` to layer `scripts/` directly onto `NATS_BOX_IMAGE` (`ENTRYPOINT []` + clean `trap` loop) with `arm64`, `amd64`, and Quay mirror build guide comments.
+- Converted all `4` verification/provisioning scripts in `scripts/*.sh` from `bash` to strict POSIX `#!/bin/sh` (`set -eu`, `[ ... ]`, POSIX endpoint splitting, `sleep 1`) so they execute natively under Alpine BusyBox `ash` inside `natsio/nats-box:0.20.2` (and updated `nats-util` interactive shell examples in `nats-util-pod.yaml`, `docs/installation.md`, and `docs/deployment.md` to `sh`).
 
 ### Documentation
 - Updated `docs/installation.md`, `docs/deployment.md`, and `README.md` to document `deploy/util/Dockerfile` and `deploy/k8s/manifests/nats-util-pod.yaml`.
