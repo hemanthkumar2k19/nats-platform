@@ -24,7 +24,10 @@ Every command is separated into its own single-line copy block, with **inline Ro
 [Step 4] Deploy on-demand nats-util validation Pod (nats://nats-svc:4222)
    |
    v
-[Step 5] Run Smoke + RBAC scripts inside nats-util & clean up Pod
+[Step 5] Run Smoke + RBAC scripts inside nats-util
+   |
+   v
+[Step 6] Stop and remove nats-util Pod
 ```
 
 ---
@@ -275,13 +278,23 @@ kubectl exec -n nats nats-util -- /scripts/verify-app-access.sh
 ```
 Expected: Core `default.verify.ping` req/reply, JetStream `default.events` publish, deduplicated publish, pull + ACK, and all `15` denied admin/meta/foreign-subject guardrails pass (`Failed=0`).
 
-*(Interactive debugging or ad-hoc endpoint override: shell in via `kubectl exec -it -n nats nats-util -- bash`, or pass `env NATS_SERVER="nats://<override>:4222"` before `/scripts/...`. Delete `nats-util` once verification passes so no idle pod sits holding `nats-auth-secret` env vars:)*
+*(Interactive debugging or ad-hoc endpoint override: shell in via `kubectl exec -it -n nats nats-util -- bash`, or pass `env NATS_SERVER="nats://<override>:4222"` before `/scripts/...`. Optional Prometheus check: forward `svc/nats-surveyor 7777:7777` and confirm `curl -s http://localhost:7777/metrics | grep -E "nats_(up|survey_|stream_)"` returns `nats_up 1` and `nats_survey_surveyed_count 3`.)*
+
+---
+
+## Step 6: Stop & Remove the `nats-util` Pod
+
+Once verification completes, stop and delete `pod/nats-util` so no idle pod remains running in namespace `nats` with `nats-auth-secret` environment variables:
 
 ```bash
 kubectl delete -n nats -f deploy/k8s/manifests/nats-util-pod.yaml --ignore-not-found
 ```
 
-*(Optional Prometheus check: forward `svc/nats-surveyor 7777:7777` and confirm `curl -s http://localhost:7777/metrics | grep -E "nats_(up|survey_|stream_)"` returns `nats_up 1` and `nats_survey_surveyed_count 3`.)*
+#### Verify
+```bash
+kubectl get pod nats-util -n nats
+```
+Expected: `Error from server (NotFound): pods "nats-util" not found` (only `nats-[0..2]`, `nack`, and `nats-surveyor` remain running).
 
 ---
 
