@@ -16,12 +16,18 @@
 #
 # Prerequisites:
 #   DEFAULT_STREAM and default-consumer must exist (applied via NACK CRDs in
-#   deploy/k8s/nack/defaults/ or ./scripts/enable-app-access.sh provision).
+#   deploy/k8s/nack/defaults/). Use only the disposable DEFAULT account before
+#   application traffic begins. The test publishes and acknowledges messages.
 #
 # Usage:
-#   NATS_DEFAULT_APP_PASSWORD=<pwd> ./scripts/verify-app-access.sh
+#   NATS_VERIFY_DISPOSABLE=1 NATS_DEFAULT_APP_PASSWORD=<pwd> ./scripts/verify-app-access.sh
 # ==============================================================================
 set -eu
+
+if [ "${NATS_VERIFY_DISPOSABLE:-0}" != 1 ]; then
+  echo '[FAIL] Confirm an approved disposable DEFAULT test environment with NATS_VERIFY_DISPOSABLE=1.' >&2
+  exit 1
+fi
 
 DEFAULT_HOST="${NATS_CLIENT_NLB:-127.0.0.1}"
 SERVER="${NATS_SERVER:-nats://${DEFAULT_HOST}:4222}"
@@ -36,6 +42,8 @@ CONSUMER_NAME="${NATS_CONSUMER_NAME:-default-consumer}"
 EVENT_SUBJECT="${NATS_EVENT_SUBJECT:-default.events}"
 
 CTX_NAME="verify-app-ctx-$$"
+TEST_ID="$(date +%s)-$$"
+DENIED_STREAM="APP_VERIFY_DENIED_${TEST_ID}"
 REPLY_PID=""
 PASSED=0
 FAILED=0
@@ -90,39 +98,6 @@ resolve_password() {
   printf '%s' "$val"
 }
 
-run_allowed() {
-  local label="$1"
-  shift
-  printf "  %-60s " "$label"
-  local out
-  if out="$("$@" 2>&1)"; then
-    echo "[PASS]"
-    PASSED=$((PASSED + 1))
-  else
-    echo "[FAIL] (Expected allow)"
-    echo "    -> $out"
-    FAILED=$((FAILED + 1))
-  fi
-}
-
-run_smoke_required() {
-  local label="$1"
-  local hint="$2"
-  shift 2
-  printf "  %-60s " "$label"
-  local out
-  if out="$("$@" 2>&1)"; then
-    echo "[PASS]"
-    PASSED=$((PASSED + 1))
-  else
-    echo "[FAIL] (Smoke step blocked; aborting downstream checks)"
-    echo "    -> $out"
-    echo "       Hint: $hint"
-    FAILED=$((FAILED + 1))
-    exit 1
-  fi
-}
-
 run_denied() {
   local label="$1"
   shift
@@ -131,7 +106,8 @@ run_denied() {
   out="$("$@" 2>&1)" || rc=$?
   # Some nats CLI subcommands (e.g. req, server ping) log async server
   # Permissions Violation errors while still exiting 0 after timeout.
-  if echo "$out" | grep -qiE "Permissions Violation|authorization violation|not authorized"; then
+  if echo "$out" | grep -qiE 'Permissions Violation|not authorized' &&
+    ! echo "$out" | grep -qi 'Authorization Violation'; then
     echo "[PASS] (Blocked)"
     PASSED=$((PASSED + 1))
   elif [ "$rc" -eq 0 ]; then
@@ -155,6 +131,10 @@ echo "[Pre-Flight] Layered Readiness Checks (fail-fast)"
 
 if ! command -v nats >/dev/null 2>&1; then
   echo "  [FAIL] Layer 0 (Tooling): nats CLI not found in PATH." >&2
+  exit 1
+fi
+if ! command -v jq >/dev/null 2>&1; then
+  echo '[FAIL] jq is required to verify JetStream acknowledgments.' >&2
   exit 1
 fi
 PASSWORD="$(resolve_password)"
@@ -191,13 +171,17 @@ echo "  [PASS] Layer 2 (AuthN/Protocol): Connected and authenticated as ${USER_N
 if ! STREAM_OUT="$(nats --context="$CTX_NAME" stream info "$STREAM_NAME" --timeout=4s 2>&1)"; then
   echo "  [FAIL] Layer 3 (JetStream Stream): ${STREAM_NAME} unavailable or unreachable." >&2
   echo "         -> $STREAM_OUT" >&2
-  echo "         Hint: Apply deploy/k8s/nack/defaults/ or run ./scripts/enable-app-access.sh provision." >&2
+  echo "         Hint: Apply the default NACK Account and Stream CRs and wait for Ready." >&2
   exit 1
 fi
-if ! CONS_OUT="$(nats --context="$CTX_NAME" consumer info "$STREAM_NAME" "$CONSUMER_NAME" --timeout=4s 2>&1)"; then
+if ! CONS_OUT="$(nats --context="$CTX_NAME" consumer info "$STREAM_NAME" "$CONSUMER_NAME" --json --timeout=4s 2>&1)"; then
   echo "  [FAIL] Layer 3 (JetStream Consumer): ${CONSUMER_NAME} unavailable on ${STREAM_NAME}." >&2
   echo "         -> $CONS_OUT" >&2
-  echo "         Hint: Apply deploy/k8s/nack/defaults/04-default-worker.consumer.yaml or run ./scripts/enable-app-access.sh provision." >&2
+  echo "         Hint: Apply deploy/k8s/nack/defaults/04-default-worker.consumer.yaml and wait for Ready." >&2
+  exit 1
+fi
+if ! printf '%s\n' "$CONS_OUT" | jq -e '.num_pending == 0 and .num_ack_pending == 0 and .num_waiting == 0' >/dev/null; then
+  echo '[FAIL] The smoke consumer must have no pending messages, outstanding ACKs or active pulls. Inspect the disposable sandbox before retrying.' >&2
   exit 1
 fi
 echo "  [PASS] Layer 3 (Prerequisites): ${STREAM_NAME} and ${CONSUMER_NAME} ready"
@@ -209,51 +193,84 @@ echo "[Section 1] Data-Plane End-to-End Smoke Test (Allowed Operations)"
 nats --context="$CTX_NAME" reply "default.verify.ping" "pong" --count=1 >/dev/null 2>&1 &
 REPLY_PID=$!
 sleep 1
-run_smoke_required "1. Core request/reply on default.verify.ping" \
-  "Check default.> publish/subscribe and _INBOX.> permissions." \
-  nats --context="$CTX_NAME" req "default.verify.ping" "ping" --timeout 2s
+REPLY="$(nats --context="$CTX_NAME" req "default.verify.ping" "ping" --raw --timeout 2s)"
+if [ "$REPLY" != "pong" ]; then
+  echo '[FAIL] Expected pong from the DEFAULT request/reply responder.' >&2
+  exit 1
+fi
+kill "$REPLY_PID" >/dev/null 2>&1 || true
 wait "$REPLY_PID" 2>/dev/null || true
 REPLY_PID=""
+echo '  [PASS] Core request/reply returned pong'
+PASSED=$((PASSED + 1))
 
-run_smoke_required "2. Publish JetStream event to ${EVENT_SUBJECT}" \
-  "Check default.> publish ACL and ${STREAM_NAME} Raft leader availability." \
-  nats --context="$CTX_NAME" pub "$EVENT_SUBJECT" '{"event":"verify-app-access"}'
-run_allowed "3. Publish deduplicated event (Nats-Msg-Id)" \
-  nats --context="$CTX_NAME" pub "$EVENT_SUBJECT" '{"event":"verify-dedup"}' \
-    -H "Nats-Msg-Id:app-verify-dedup-$$"
-run_allowed "4. Fetch last message (${STREAM_NAME}.MSG.GET)" \
-  nats --context="$CTX_NAME" req "\$JS.API.STREAM.MSG.GET.${STREAM_NAME}" \
-    "{\"last_by_subj\":\"${EVENT_SUBJECT}\"}" --timeout 2s
-run_smoke_required "5. Pull + explicit ACK from ${CONSUMER_NAME}" \
-  "Check \$JS.API.CONSUMER.MSG.NEXT and \$JS.ACK.${STREAM_NAME}.${CONSUMER_NAME}.> ACLs." \
-  nats --context="$CTX_NAME" consumer next "$STREAM_NAME" "$CONSUMER_NAME" --ack --count 1
+# A JetStream publish request returns a JSON PubAck. Assert the same sequence
+# and duplicate flag on retry, rather than treating a Core publish as success.
+PAYLOAD="{\"event\":\"verify-app-access\",\"id\":\"${TEST_ID}\"}"
+FIRST_ACK="$(nats --context="$CTX_NAME" req "$EVENT_SUBJECT" "$PAYLOAD" --raw --timeout 5s -H "Nats-Msg-Id:${TEST_ID}")"
+RETRY_ACK="$(nats --context="$CTX_NAME" req "$EVENT_SUBJECT" "$PAYLOAD" --raw --timeout 5s -H "Nats-Msg-Id:${TEST_ID}")"
+if ! FIRST_SEQ="$(printf '%s\n' "$FIRST_ACK" | jq -er --arg stream "$STREAM_NAME" 'select(.stream == $stream and .error == null and .duplicate != true) | .seq | select(type == "number" and . > 0)')"; then
+  echo '[FAIL] Expected a successful PubAck from the configured Stream.' >&2
+  exit 1
+fi
+if ! printf '%s\n' "$RETRY_ACK" | jq -e --arg stream "$STREAM_NAME" --argjson seq "$FIRST_SEQ" '.stream == $stream and .seq == $seq and .duplicate == true and .error == null' >/dev/null; then
+  echo '[FAIL] Expected duplicate PubAck with the original stream sequence.' >&2
+  exit 1
+fi
+echo '  [PASS] JetStream PubAck and duplicate PubAck verified'
+PASSED=$((PASSED + 2))
+MESSAGE="$(nats --context="$CTX_NAME" req "\$JS.API.STREAM.MSG.GET.${STREAM_NAME}" "{\"seq\":${FIRST_SEQ}}" --raw --timeout 2s)"
+if ! printf '%s\n' "$MESSAGE" | jq -e --arg payload "$PAYLOAD" '.error == null and (.message.data | @base64d) == $payload' >/dev/null; then
+  echo '[FAIL] Stored message does not match the published smoke payload.' >&2
+  exit 1
+fi
+echo '  [PASS] Stored message verified'
+PASSED=$((PASSED + 1))
+PULLED="$(nats --context="$CTX_NAME" consumer next "$STREAM_NAME" "$CONSUMER_NAME" --raw --ack --count 1 --wait 5s)"
+if [ "$PULLED" != "$PAYLOAD" ]; then
+  echo '[FAIL] Pulled message does not match the published smoke payload.' >&2
+  exit 1
+fi
+for attempt in 1 2 3 4 5; do
+  CONS_OUT="$(nats --context="$CTX_NAME" consumer info "$STREAM_NAME" "$CONSUMER_NAME" --json --timeout 4s)"
+  if printf '%s\n' "$CONS_OUT" | jq -e --argjson seq "$FIRST_SEQ" '.ack_floor.stream_seq >= $seq and .num_ack_pending == 0 and .num_pending == 0' >/dev/null; then
+    break
+  fi
+  sleep 1
+done
+if ! printf '%s\n' "$CONS_OUT" | jq -e --argjson seq "$FIRST_SEQ" '.ack_floor.stream_seq >= $seq and .num_ack_pending == 0 and .num_pending == 0' >/dev/null; then
+  echo '[FAIL] Consumer ACK floor did not advance to the smoke message.' >&2
+  exit 1
+fi
+echo '  [PASS] Pulled payload and ACK floor verified'
+PASSED=$((PASSED + 1))
 
 echo ""
 echo "[Section 2] Denied Guardrail Operations (RBAC Verification)"
 run_denied "6. Account info (\$JS.API.INFO / ACCOUNT)" \
-  nats --context="$CTX_NAME" account info
+  nats --context="$CTX_NAME" req '$JS.API.INFO' '' --timeout 2s
 run_denied "7. List streams (\$JS.API.STREAM.LIST)" \
-  nats --context="$CTX_NAME" stream ls
+  nats --context="$CTX_NAME" req '$JS.API.STREAM.LIST' '{}' --timeout 2s
+# Probe the exact API subjects using unique, absent resource names. A broken
+# ACL must not mutate the baseline Stream or Consumer during negative tests.
 run_denied "8. Create stream (\$JS.API.STREAM.CREATE.>)" \
-  nats --context="$CTX_NAME" stream add APP_ROGUE_STREAM \
-    --subjects="default.rogue.*" --storage=file --replicas=1 --defaults
+  nats --context="$CTX_NAME" req "\$JS.API.STREAM.CREATE.${DENIED_STREAM}" 'invalid-json' --timeout 2s
 run_denied "9. Update stream (\$JS.API.STREAM.UPDATE.>)" \
-  nats --context="$CTX_NAME" stream edit "$STREAM_NAME" --max-msgs=100 -f
+  nats --context="$CTX_NAME" req "\$JS.API.STREAM.UPDATE.${DENIED_STREAM}" 'invalid-json' --timeout 2s
 run_denied "10. Purge stream (\$JS.API.STREAM.PURGE.>)" \
-  nats --context="$CTX_NAME" stream purge "$STREAM_NAME" -f
+  nats --context="$CTX_NAME" req "\$JS.API.STREAM.PURGE.${DENIED_STREAM}" '{}' --timeout 2s
 run_denied "11. Delete single message (\$JS.API.STREAM.MSG.DELETE.>)" \
-  nats --context="$CTX_NAME" stream rmm "$STREAM_NAME" 1 -f
+  nats --context="$CTX_NAME" req "\$JS.API.STREAM.MSG.DELETE.${DENIED_STREAM}" '{"seq":1}' --timeout 2s
 run_denied "12. Delete stream (\$JS.API.STREAM.DELETE.>)" \
-  nats --context="$CTX_NAME" stream rm "$STREAM_NAME" -f
+  nats --context="$CTX_NAME" req "\$JS.API.STREAM.DELETE.${DENIED_STREAM}" '' --timeout 2s
 run_denied "13. Create consumer (\$JS.API.CONSUMER.CREATE.>)" \
-  nats --context="$CTX_NAME" consumer add "$STREAM_NAME" rogue-consumer \
-    --pull --deliver=all --ack=explicit --defaults
+  nats --context="$CTX_NAME" req "\$JS.API.CONSUMER.CREATE.${DENIED_STREAM}" 'invalid-json' --timeout 2s
 run_denied "14. List consumers (\$JS.API.CONSUMER.LIST.>)" \
-  nats --context="$CTX_NAME" consumer ls "$STREAM_NAME"
+  nats --context="$CTX_NAME" req "\$JS.API.CONSUMER.LIST.${STREAM_NAME}" '{}' --timeout 2s
 run_denied "15. Delete consumer (\$JS.API.CONSUMER.DELETE.>)" \
-  nats --context="$CTX_NAME" consumer rm "$STREAM_NAME" "$CONSUMER_NAME" -f
+  nats --context="$CTX_NAME" req "\$JS.API.CONSUMER.DELETE.${DENIED_STREAM}.rogue-consumer" '' --timeout 2s
 run_denied "16. Stream leader stepdown (\$JS.API.*.LEADER.STEPDOWN.>)" \
-  nats --context="$CTX_NAME" req "\$JS.API.STREAM.LEADER.STEPDOWN.${STREAM_NAME}" '' --timeout 2s
+  nats --context="$CTX_NAME" req "\$JS.API.STREAM.LEADER.STEPDOWN.${DENIED_STREAM}" '' --timeout 2s
 run_denied "17. Cluster meta stepdown (\$JS.API.META.>)" \
   nats --context="$CTX_NAME" req '$JS.API.META.LEADER.STEPDOWN' '' --timeout 2s
 run_denied "18. Server admin API (\$JS.API.SERVER.>)" \

@@ -103,7 +103,9 @@ kubectl apply -n nats -f deploy/k8s/nack/defaults/01-default.account.yaml
 kubectl wait --for=condition=Ready account/default-account -n nats --timeout=60s
 
 kubectl apply -n nats -f deploy/k8s/nack/defaults/03-default-events.stream.yaml
+kubectl wait --for=condition=Ready stream/default-stream -n nats --timeout=60s
 kubectl apply -n nats -f deploy/k8s/nack/defaults/04-default-worker.consumer.yaml
+kubectl wait --for=condition=Ready consumer/default-consumer -n nats --timeout=60s
 
 kubectl get accounts,streams,consumers -n nats
 ```
@@ -158,8 +160,8 @@ nats --context nats-default-platform-user-ctx consumer info DEFAULT_STREAM defau
 ### 5.3 AuthN / AuthZ Checks (3-Tier SBAC)
 ```bash
 # 1. Application User allowed data plane: publish and pull from default-consumer
-nats --context nats-default-app-user-ctx pub default.events '{"eventId":"evt-100","status":"ok"}'
-nats --context nats-default-app-user-ctx consumer next DEFAULT_STREAM default-consumer --count 1
+nats --context nats-default-app-user-ctx pub default.events '{"eventId":"evt-100","status":"ok"}' --jetstream
+nats --context nats-default-app-user-ctx consumer next DEFAULT_STREAM default-consumer --count 1 --ack --wait 5s
 
 # 2. Application User denied admin/foreign subjects: must fail with Permissions Violation
 nats --context nats-default-app-user-ctx stream ls
@@ -174,10 +176,19 @@ nats --server nats://127.0.0.1:4222 pub default.events "blocked"
 
 ### 5.4 Pod Failover Check (R=3 Quorum)
 ```bash
-kubectl delete pod -n nats nats-0
+kubectl get pod -n nats nats-0 -o jsonpath='{.metadata.uid}'
+kubectl delete pod -n nats nats-0 --wait=true
+```
+
+Confirm the new Pod UID differs from the original before waiting for readiness:
+
+```bash
+kubectl get pod -n nats nats-0 -o jsonpath='{.metadata.uid}'
 kubectl wait --for=condition=Ready pod/nats-0 -n nats --timeout=120s
 nats --context nats-default-platform-user-ctx stream info DEFAULT_STREAM
+nats --context nats-default-platform-user-ctx consumer info DEFAULT_STREAM default-consumer
 ```
+Verify the new Pod is Ready and all Stream and Consumer replicas are current before another restart.
 
 ### 5.5 Surveyor Metrics Check (If Installed)
 ```bash
@@ -190,15 +201,21 @@ curl -s http://localhost:7777/metrics | grep -E "nats_(varz|jetstream|raftz|acco
 
 ## 6. Teardown & Cleanup
 
-Uninstall releases (optional if deleting the entire KIND cluster) and clean up local CLI contexts and KIND:
+Only for the disposable local KIND cluster. Confirm `kubectl config current-context` identifies `kind-nats-local`, stop all local producers and consumers, and retire only the local test resources. Verify each CR and corresponding JetStream resource is absent before deleting its parent; keep NACK and credentials available through cleanup.
 
 ```bash
-kubectl delete -n nats -f deploy/k8s/nack/defaults/04-default-worker.consumer.yaml \
-  -f deploy/k8s/nack/defaults/03-default-events.stream.yaml \
-  -f deploy/k8s/nack/defaults/01-default.account.yaml
+kubectl delete -n nats -f deploy/k8s/nack/defaults/04-default-worker.consumer.yaml --wait=true
+nats --context nats-default-platform-user-ctx consumer ls DEFAULT_STREAM
+# Confirm consumer is absent before continuing.
+kubectl delete -n nats -f deploy/k8s/nack/defaults/03-default-events.stream.yaml --wait=true
+nats --context nats-default-platform-user-ctx stream ls
+# Confirm Stream is absent before continuing.
+kubectl delete -n nats -f deploy/k8s/nack/defaults/01-default.account.yaml --wait=true
 
 helm uninstall nats-surveyor nack nats -n nats
-nats context rm nats-sys-user-ctx nats-default-platform-user-ctx nats-default-app-user-ctx -f
+nats context rm nats-sys-user-ctx -f
+nats context rm nats-default-platform-user-ctx -f
+nats context rm nats-default-app-user-ctx -f
 
 kind delete cluster --name nats-local
 ```

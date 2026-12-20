@@ -46,7 +46,7 @@ Expected: Current `Streams` count is below `Max Streams` (e.g., `10` in `DEFAULT
 ```bash
 nats --context nats-<account>-platform-user-ctx stream ls
 ```
-Expected: Confirm proposed `spec.subjects` do not overlap with any existing stream in the same account.
+Expected: Inspect every existing Stream configuration to confirm proposed `spec.subjects` do not overlap. Confirm the CR name is unused across namespace `nats` and retention is compatible with planned Consumers.
 
 #### Step 1: Create Stream Manifest
 Copy [deploy/k8s/nack/defaults/03-default-events.stream.yaml](../../deploy/k8s/nack/defaults/03-default-events.stream.yaml) to `deploy/k8s/nack/tenants/<account>/streams/<stream>.yaml` and set `metadata.name: <stream>`, `metadata.namespace: nats`, `spec.name: <STREAM>`, `spec.subjects`, `spec.account` (the target Account CRD name), `storage: file`, `replicas: 3`, and bounded retention (`maxAge`, `maxMsgs`, `maxBytes`).
@@ -97,9 +97,9 @@ kubectl get streams -n nats
 Modifies mutable stream configuration in `deploy/k8s/nack/tenants/<account>/streams/<stream>.yaml` and reconciles via `kubectl apply`.
 
 #### Mutability Rules
-- **Mutable in-place**: `subjects`, `maxBytes`, `maxMsgs`, `maxAge`, `maxMsgsPerSubject`, `maxMsgSize`, `retention`, `discard`, `replicas`, `duplicateWindow`, `allowDirect`, `denyDelete`, `denyPurge`, `sealed`.
-- **Immutable in NATS JetStream**: `spec.name` and `spec.storage` (`file` vs `memory`). Changing an immutable field fails NACK reconciliation and requires creating a new stream (or backing up, deleting, and recreating).
-- **Retention warning**: Tightening `maxBytes`/`maxAge`/`maxMsgs` or switching `retention` (`limits` -> `workqueue` or `interest`) immediately deletes older or already-acknowledged messages matching the new rule. Ensure `spec.preventUpdate` is `false` (default) before applying updates.
+- **Mutable in-place**: `subjects`, `maxBytes`, `maxMsgs`, `maxAge`, `maxMsgsPerSubject`, `maxMsgSize`, `discard`, `replicas`, `duplicateWindow`, `allowDirect`. Evaluate other supported changes on the pinned versions; `sealed`, `denyDelete` and `denyPurge` are one-way protections when enabled, and must not be treated as reversible.
+- **Immutable in NATS JetStream**: `spec.name` and `spec.storage` (`file` vs `memory`). Changing an immutable field requires a new Stream. Phase 1 has no backup/restore path; obtain acceptance of data impact before retiring an old Stream.
+- **Retention warning**: Tightening `maxBytes`/`maxAge`/`maxMsgs` can permanently prune retained messages. Treat retention policy changes as migrations; verify supported transitions and data effects before approval. Ensure `spec.preventUpdate` is `false` (default) before applying updates.
 
 #### Pre-Check
 ```bash
@@ -111,6 +111,10 @@ Expected: Review current messages, bytes, replicas, and leader before editing li
 nats --context nats-<account>-platform-user-ctx account info
 ```
 Expected: Confirm sufficient account `Max File` headroom if raising `maxBytes` or `replicas`.
+
+#### Subject and retention changes
+
+Follow [Resource Change Flow](../platform-guides/resource.md#4-resource-change-flow). Inventory affected publishers, Consumers, ACLs, existing messages and subject conflicts. Agree application stop/cutover and data loss or replay impact. Where compatible, prepare new Stream/Consumer resources before granting new ACLs, switch workloads, then revoke obsolete grants. When a new Stream overlaps the old subject ownership, pause publishers and coordinate a non-overlapping cutover; confirm migration feasibility before retiring the old Stream. Review retention-specific constraints and verify support for the proposed edits on the pinned versions. Avoid destructive changes when the approved recovery requirement cannot be met.
 
 #### Apply Update
 Edit `deploy/k8s/nack/tenants/<account>/streams/<stream>.yaml`, commit to Git, validate, and apply:
@@ -131,7 +135,7 @@ kubectl wait --for=condition=Ready stream/<stream> -n nats --timeout=60s
 ```bash
 nats --context nats-<account>-platform-user-ctx stream info <STREAM>
 ```
-Expected: Updated limits, subjects, or retention reflected cleanly.
+Expected: Updated limits, subjects, or retention reflected cleanly. Confirm [current-generation readiness](overview.md#nack-current-generation-readiness).
 
 ```bash
 kubectl logs -n nats deploy/nack --tail=20
@@ -143,14 +147,12 @@ Optional runtime stream maintenance (`Platform User`):
 nats --context nats-<account>-platform-user-ctx stream cluster step-down <STREAM>
 ```
 
-```bash
-nats --context nats-<account>-platform-user-ctx stream purge <STREAM> -f
-```
+Purging a Stream is a separate destructive change requiring explicit data-loss approval and paused affected workloads.
 
 #### Rollback
 Restore `deploy/k8s/nack/tenants/<account>/streams/<stream>.yaml` to the previous Git version and re-apply (messages already purged by a tighter retention limit cannot be recovered in Phase 1):
 ```bash
-git checkout HEAD~1 -- deploy/k8s/nack/tenants/<account>/streams/<stream>.yaml
+git checkout <PRE_CHANGE_GIT_REVISION> -- deploy/k8s/nack/tenants/<account>/streams/<stream>.yaml
 ```
 
 ```bash
@@ -176,10 +178,16 @@ Expected: Identify all durable consumers attached to `<STREAM>` so their `Consum
 ```bash
 nats --context nats-<account>-platform-user-ctx stream info <STREAM>
 ```
-Expected: Confirm persisted messages can be permanently deleted (Phase 1 has no Backup/Restore; set `spec.preventDelete: true` to block accidental deletion).
+Expected: Confirm persisted messages can be permanently deleted (Phase 1 has no Backup/Restore; `spec.preventDelete: true` preserves JetStream state if the Kubernetes CR is deleted. It does not block CR deletion).
+
+Confirm all publishers and consuming workloads affected by this Stream are stopped, shared dependencies are cleared, loss is approved and obsolete ACLs revoked.
 
 #### Step 1: Delete Dependent Consumer CRDs First
 Delete all NACK `Consumer` CRDs bound to `<STREAM>` ([Consumer Management](consumer.md#23-delete)).
+
+Verify dependent Consumers are absent in Kubernetes and JetStream before continuing.
+
+Confirm `spec.preventDelete: false` and NACK reconciliation before actual retirement.
 
 #### Step 2: Delete Stream CRD
 ```bash
@@ -195,7 +203,7 @@ Expected: `stream/<stream>` no longer listed.
 ```bash
 nats --context nats-<account>-platform-user-ctx stream ls
 ```
-Expected: `<STREAM>` no longer present in the account.
+Expected: `<STREAM>` no longer present in the account. Remove the obsolete manifest from Git and record the result.
 
 #### Rollback
 **Persisted messages cannot be rolled back once deleted** because Backup & Restore are deferred in Phase 1 ([Scope](../scope.md)). To re-create only an empty stream schema from Git, re-apply the YAML manifest (and re-create consumers via [Consumer Create](consumer.md#21-create)):

@@ -24,8 +24,10 @@ kubectl get accounts,streams,consumers -n nats
 ```
 Expected: Existing JetStream CRDs report `READY=True` before upgrading the controller.
 
+Confirm the target chart, explicitly pinned controller image, Kubernetes and NATS server compatibility from release notes. Render the proposed chart with all active overrides and verify actual image tags and settings. Record prior Git/Helm revisions and validate locally before applying.
+
 #### Step 1: Pull Latest `.tgz` from Public Repo & Push to Internal Git Repo
-Add and refresh the official NATS Helm repo, download `nack-<NEW_VERSION>.tgz` into `deploy/k8s/charts/`, remove the retired archive, and push to the internal Git repository:
+Add and refresh the official NATS Helm repo, download `nack-<NEW_VERSION>.tgz` into `deploy/k8s/charts/`, retain the previous archive through the rollback window, and push to the internal Git repository:
 
 ```bash
 helm repo add nats https://nats-io.github.io/k8s/helm/charts/
@@ -44,10 +46,6 @@ helm pull nats/nack --version <NEW_VERSION> -d deploy/k8s/charts/
 ```
 
 ```bash
-rm deploy/k8s/charts/nack-<OLD_VERSION>.tgz
-```
-
-```bash
 git add deploy/k8s/charts/
 ```
 
@@ -60,8 +58,14 @@ git push
 ```
 
 #### Step 2: Dry-Run, Update CRDs & Upgrade NACK Release
+
+Review CRD schema and served/stored versions, validate existing objects against the proposed schema, and verify both new and previous controller compatibility with it. Export current CRD definitions and resource manifests to the approved change record without credentials. Stop if safe rollback or forward recovery is unavailable.
 ```bash
-helm template nack ./deploy/k8s/charts/nack-<NEW_VERSION>.tgz -n nats -f deploy/k8s/nack/dev-values/nack-values.yaml | kubectl apply -n nats --dry-run=server -f -
+helm template nack ./deploy/k8s/charts/nack-<NEW_VERSION>.tgz -n nats "${NACK_VALUES_ARGS[@]}" | kubectl apply -n nats --dry-run=server -f -
+```
+
+```bash
+helm show crds ./deploy/k8s/charts/nack-<NEW_VERSION>.tgz | kubectl apply --server-side --dry-run=server -f -
 ```
 
 ```bash
@@ -69,7 +73,7 @@ helm show crds ./deploy/k8s/charts/nack-<NEW_VERSION>.tgz | kubectl apply --serv
 ```
 
 ```bash
-helm upgrade nack ./deploy/k8s/charts/nack-<NEW_VERSION>.tgz -n nats -f deploy/k8s/nack/dev-values/nack-values.yaml --wait
+helm upgrade nack ./deploy/k8s/charts/nack-<NEW_VERSION>.tgz -n nats "${NACK_VALUES_ARGS[@]}" --wait
 ```
 
 #### Verify
@@ -81,10 +85,11 @@ Expected: `deployment "nack" successfully rolled out`.
 ```bash
 kubectl logs -n nats deploy/nack --tail=30
 ```
-Expected: Controller connected cleanly to NATS and reconciles `Account`/`Stream`/`Consumer` CRDs without errors.
+Expected: Controller reconciles without errors; inspect all Account, Stream and Consumer readiness for the current generation and confirm actual JetStream state against manifests before accepting the upgrade. Treat the singleton controller's restart/reconciliation interval as a temporary control-plane interruption.
 
 #### Rollback
-If the upgraded NACK pod fails startup or CRD reconciliation, roll back the Helm release cleanly:
+Restore recorded pre-change Git configuration and active overlays, then verify the helper and its dependencies after recovery.
+Helm rollback changes the controller release only; it does not restore updated CRD schemas. Roll back only if the previous controller supports the installed CRDs and existing objects. Otherwise stop changes and recover forward with a compatible controller.
 ```bash
 helm history nack -n nats
 ```
@@ -110,13 +115,13 @@ git pull
 Expected: Local repository synced with target Git branch.
 
 ```bash
-helm template nack ./deploy/k8s/charts/nack-0.36.0.tgz -n nats -f deploy/k8s/nack/dev-values/nack-values.yaml | kubectl apply -n nats --dry-run=server -f -
+helm template nack "$NACK_CHART" -n nats "${NACK_VALUES_ARGS[@]}" | kubectl apply -n nats --dry-run=server -f -
 ```
 Expected: Zero YAML syntax or API validation errors.
 
 #### Apply Config Update
 ```bash
-helm upgrade nack ./deploy/k8s/charts/nack-0.36.0.tgz -n nats -f deploy/k8s/nack/dev-values/nack-values.yaml --wait
+helm upgrade nack "$NACK_CHART" -n nats "${NACK_VALUES_ARGS[@]}" --wait
 ```
 
 #### Verify
@@ -164,7 +169,7 @@ kubectl logs -n nats deploy/nack --tail=20
 ```
 
 #### Rollback
-Restart is transient (`Kubernetes` rolls a new replica pod cleanly). If the new pod fails readiness, inspect controller logs and check Secret `default-platform-auth`:
+Restart is transient (`Kubernetes` rolls a new replica pod cleanly). If the new pod fails readiness, inspect controller logs and check the affected Account CR and its referenced Platform User Secret:
 ```bash
 kubectl describe deployment nack -n nats
 ```
@@ -179,7 +184,7 @@ Uninstalls the NACK controller (`Deployment/nack`, `ServiceAccount`, `Role`, `Ro
 ```bash
 kubectl get accounts,streams,consumers -n nats
 ```
-Expected: Confirm whether tenant CRDs should be deleted first ([Account Delete](account.md#23-delete)) before removing the controller.
+Expected: For permanent decommissioning, all tenant/default CRs are retired and verified absent first. For an approved temporary controller shutdown, retain CRs and prohibit resource changes until reconciliation is restored. Never delete CRD definitions while dependent objects remain.
 
 #### Uninstall NACK
 ```bash
@@ -193,7 +198,7 @@ kubectl get pods -n nats
 Expected: `nack` pod removed while `nats-[0..2]` brokers remain unaffected.
 
 #### Rollback
-Reinstall NACK from the vendored chart archive in `deploy/k8s/charts/`:
+Reinstall NACK using the recorded active chart and ordered values from the deployment record. Confirm CRD compatibility and live resource reconciliation:
 ```bash
-helm upgrade --install nack ./deploy/k8s/charts/nack-0.36.0.tgz -n nats -f deploy/k8s/nack/dev-values/nack-values.yaml --wait
+helm upgrade --install nack "$NACK_CHART" -n nats "${NACK_VALUES_ARGS[@]}" --wait
 ```

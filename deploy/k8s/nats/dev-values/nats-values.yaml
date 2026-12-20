@@ -135,6 +135,7 @@ config:
           max_memory: 0
           max_file: << 180GB >>
           max_streams: 10
+          # Effective per-stream consumer ceiling; aggregate admission is tracked separately.
           max_consumers: 50
         users:
           # Platform User (tenant JetStream control plane + NACK reconciliation)
@@ -160,19 +161,19 @@ config:
                   - "_INBOX.>"
                 deny:
                   - "$SYS.>"
-          # Application User (least-privilege data plane for DEFAULT_STREAM / default-consumer)
+          # Application User (disposable DEFAULT smoke-test identity, including request/reply)
           - user: default-app-user
             password: << $NATS_DEFAULT_APP_PASSWORD >>
             permissions:
               publish:
                 allow:
                   - "default.>"
+                  - "_INBOX.>" # DEFAULT sandbox responder only
                   - "$JS.API.CONSUMER.MSG.NEXT.DEFAULT_STREAM.default-consumer"
                   - "$JS.ACK.DEFAULT_STREAM.default-consumer.>"
                   - "$JS.API.CONSUMER.INFO.DEFAULT_STREAM.default-consumer"
                   - "$JS.API.STREAM.INFO.DEFAULT_STREAM"
                   - "$JS.API.STREAM.MSG.GET.DEFAULT_STREAM"
-                  - "$JS.API.DIRECT.GET.DEFAULT_STREAM.>"
                 deny:
                   - "$JS.API.STREAM.CREATE.>"
                   - "$JS.API.STREAM.UPDATE.>"

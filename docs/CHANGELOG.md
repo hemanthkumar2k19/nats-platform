@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-12-21
+
+### Changed
+- Updated the DEFAULT smoke-test permissions and verification scripts: request/reply inbox publish access for the sandbox only, actual PubAck and deduplication checks, stored/pulled payload and ACK floor validation, disposable-environment confirmation, unique temporary platform resources and safe absent-resource API probes. Removed the unused default direct-get ACL because the baseline Stream disables direct access. Rebuild the utility image before running the scripts.
+
+### Documentation
+- Corrected SRE/Platform handoff consistency across deployment, installation, capacity, resource lifecycle, Day-2 operations, observability, troubleshooting and Application Guides. Documented actual 178Gi admission ceiling, 450Gi sizing option (including DEFAULT's reserved quota) for the modeled workload, Consumer quota semantics, explicit point-read and inbox scope, environment acceptance, active Helm values and staged rollback, controlled smoke-test/teardown, alert expressions and current-generation CR readiness. Fixed case-sensitive links and local setup dependency ordering.
+
+## 2026-12-20
+
+### Documentation
+- Aligned all nine [Application Guides](app-guides/overview.md) with the shared resource lifecycle and Platform/SRE standards, preserving intake Form IDs, Field IDs and SDK pins. Corrected onboarding and retirement coordination, retention and cursor-reset rules, exact ACL bindings, workload Secret delivery, connection readiness, publish acknowledgments, explicit Consumer binding, delayed retry and graceful shutdown guidance. Added local acceptance checks and application troubleshooting.
+
 ## 2026-12-18
 
 ### Added
@@ -13,6 +26,8 @@
 - Aligned the default application user ACLs, CLI provisioning helper, deployment and local setup examples, and platform and operations guides with the active NACK default CRDs: `default-account` (NATS account `DEFAULT`), `default-stream` (JetStream stream `DEFAULT_STREAM`), and `default-consumer`. This corrects readiness checks, permissions, and verification commands for the existing default resources.
 
 ### Documentation
+- Established [Resource Lifecycle](platform-guides/resource.md) as the shared Application Team/SRE reference for provisioning, change coordination, retirement, handoff and request routing. Aligned Platform standards and Operations SOPs with dependency order, namespace uniqueness, retention, credential verification, staged broker maintenance, environment overlays, compatibility checks and recovery. Application Guides and deployment manifests were outside the documentation change scope.
+- Added an SRE resource provisioning flow and aligned Day-2 readiness gates in [Operations Overview](operations/overview.md), clarifying Account and Platform User bootstrap, Stream and Consumer dependencies, and Application User provisioning before handoff.
 - Reworked [AGENTS.md](../AGENTS.md) into compact repository implementation and maintenance instructions covering configuration, scripts, source code, related documentation updates, change records, and validation, with platform design decisions governed by the relevant project context.
 - Updated `docs/installation.md`, `docs/deployment.md`, and `README.md` to document `deploy/util/Dockerfile` and `deploy/k8s/manifests/nats-util-pod.yaml`.
 

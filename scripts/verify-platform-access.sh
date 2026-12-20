@@ -14,9 +14,15 @@
 #   Cleanup:    Purge & delete isolated temp stream (DEFAULT_STREAM left untouched)
 #
 # Usage:
-#   NATS_DEFAULT_PLATFORM_PASSWORD=<pwd> ./scripts/verify-platform-access.sh
+#   Use only an approved disposable DEFAULT account and test cluster.
+#   NATS_VERIFY_DISPOSABLE=1 NATS_DEFAULT_PLATFORM_PASSWORD=<pwd> ./scripts/verify-platform-access.sh
 # ==============================================================================
 set -eu
+
+if [ "${NATS_VERIFY_DISPOSABLE:-0}" != 1 ]; then
+  echo '[FAIL] Confirm an approved disposable DEFAULT test environment with NATS_VERIFY_DISPOSABLE=1.' >&2
+  exit 1
+fi
 
 DEFAULT_HOST="${NATS_CLIENT_NLB:-127.0.0.1}"
 SERVER="${NATS_SERVER:-nats://${DEFAULT_HOST}:4222}"
@@ -27,16 +33,21 @@ ENV_VAR_NAME="NATS_DEFAULT_PLATFORM_PASSWORD"
 SECRET_KEY="platform-password"
 REPLICAS="${NATS_REPLICAS:-3}"
 
-TEST_STREAM="PLATFORM_VERIFY_STREAM"
-TEST_SUBJECT="default.platform-verify.events"
+TEST_ID="$(date +%s)-$$"
+TEST_STREAM="PLATFORM_VERIFY_${TEST_ID}"
+TEST_SUBJECT="default.platform-verify.${TEST_ID}"
 TEST_CONSUMER="platform-verify-consumer"
+STREAM_CREATED=0
 
 CTX_NAME="verify-platform-ctx-$$"
 PASSED=0
 FAILED=0
 
 cleanup() {
-  nats --context="$CTX_NAME" stream rm "$TEST_STREAM" -f >/dev/null 2>&1 || true
+  if [ "$STREAM_CREATED" -eq 1 ]; then
+    nats --context="$CTX_NAME" stream rm "$TEST_STREAM" -f >/dev/null 2>&1 || \
+      echo "[WARN] Inspect temporary Stream ${TEST_STREAM} for cleanup." >&2
+  fi
   nats context rm "$CTX_NAME" -f >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
@@ -124,7 +135,8 @@ run_denied() {
   out="$("$@" 2>&1)" || rc=$?
   # Some nats CLI subcommands (e.g. req, server ping) log async server
   # Permissions Violation errors while still exiting 0 after timeout.
-  if echo "$out" | grep -qiE "Permissions Violation|authorization violation|not authorized"; then
+  if echo "$out" | grep -qiE 'Permissions Violation|not authorized' &&
+    ! echo "$out" | grep -qi 'Authorization Violation'; then
     echo "[PASS] (Blocked)"
     PASSED=$((PASSED + 1))
   elif [ "$rc" -eq 0 ]; then
@@ -190,15 +202,12 @@ fi
 echo "  [PASS] Layer 3 (JetStream Readiness): JetStream API responsive (\$JS.API.INFO)"
 PASSED=$((PASSED + 3))
 
-# Ensure a clean slate if an earlier interrupted run left the temp stream behind.
-nats --context="$CTX_NAME" stream rm "$TEST_STREAM" -f >/dev/null 2>&1 || true
-
 echo ""
 echo "[Section 1] Control-Plane Smoke Test (Temp Stream -> Msg -> Consumer)"
 run_smoke_required "1. Create temp stream (${TEST_STREAM}, R=${REPLICAS})" \
   "Check RBAC (\$JS.API.STREAM.CREATE.>), JetStream storage quota, or set NATS_REPLICAS=1 on 1-node setups." \
   nats --context="$CTX_NAME" stream add "$TEST_STREAM" \
-    --subjects="default.platform-verify.*" \
+    --subjects="$TEST_SUBJECT" \
     --storage=file \
     --replicas="$REPLICAS" \
     --retention=limits \
@@ -210,6 +219,7 @@ run_smoke_required "1. Create temp stream (${TEST_STREAM}, R=${REPLICAS})" \
     --no-deny-delete \
     --no-deny-purge \
     --defaults
+STREAM_CREATED=1
 run_allowed "2. Stream info (${TEST_STREAM})" \
   nats --context="$CTX_NAME" stream info "$TEST_STREAM"
 run_allowed "3. List streams (\$JS.API.STREAM.LIST)" \
@@ -218,7 +228,7 @@ run_allowed "4. Update stream config (--max-msgs=200)" \
   nats --context="$CTX_NAME" stream edit "$TEST_STREAM" --max-msgs=200 -f
 run_smoke_required "5. Publish smoke payload to ${TEST_SUBJECT}" \
   "Check default.> publish permission or stream Raft write quorum." \
-  nats --context="$CTX_NAME" pub "$TEST_SUBJECT" "platform-verify-payload"
+  nats --context="$CTX_NAME" pub "$TEST_SUBJECT" "platform-verify-payload" --jetstream
 run_allowed "6. Read stored message (\$JS.API.STREAM.MSG.GET)" \
   nats --context="$CTX_NAME" req "\$JS.API.STREAM.MSG.GET.${TEST_STREAM}" \
     "{\"last_by_subj\":\"${TEST_SUBJECT}\"}" --timeout 2s
@@ -259,8 +269,10 @@ run_allowed "16. Purge temp stream (${TEST_STREAM})" \
   nats --context="$CTX_NAME" stream purge "$TEST_STREAM" -f
 run_allowed "17. Delete temp consumer (${TEST_CONSUMER})" \
   nats --context="$CTX_NAME" consumer rm "$TEST_STREAM" "$TEST_CONSUMER" -f
-run_allowed "18. Delete temp stream (${TEST_STREAM})" \
+run_smoke_required "18. Delete temp stream (${TEST_STREAM})" \
+  "Inspect and clean up the temporary Stream if deletion fails." \
   nats --context="$CTX_NAME" stream rm "$TEST_STREAM" -f
+STREAM_CREATED=0
 
 echo ""
 echo "========================================================================"

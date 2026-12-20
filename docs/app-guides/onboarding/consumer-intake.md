@@ -5,7 +5,7 @@ Use these request tables to create, tune, replace, or delete a JetStream Durable
 > **Phase 1 Consumption Rules:**
 > - **Durable Pull Only:** Push consumers, runtime Ephemeral consumers, and SDK OrderedConsumer are blocked in Phase 1.
 > - **One Consumer Per Worker Pool:** Scale multiple Kubernetes pods of the same microservice against one shared durable Consumer name (never one consumer per pod).
-> - **ACL Sync Included:** Consuming services also need matching User pull/ACK ACLs (handled via USR-01 for new users or USR-02 for existing users).
+> - **ACL Sync:** Link USR-01 (new users) or USR-02 (existing users); SRE provisions the Consumer before activating exact pull/ACK/INFO permissions. Review parent retention in [Consumer Standards](../../platform-guides/consumer.md).
 
 ---
 
@@ -16,23 +16,23 @@ Use these request tables to create, tune, replace, or delete a JetStream Durable
 | - | Form ID / Action | CON-01 / Create Consumer | Keep this row so SRE can identify the form type |
 | F1 | Account Name | | Existing NATS Account ID (e.g., PAYMENTS) |
 | F2 | Parent Stream Name | | Existing or requested Stream name (e.g., PAYMENTS_ORDERS) |
-| F3 | Consumer Name | | Lowercase kebab-case <service>-<role> (e.g., order-worker-fulfillment). Immutable after creation. |
-| F4 | Consuming Service User | | Existing or requested <service>-app-user needing pull/ACK ACLs (e.g., order-worker-app-user) |
+| F3 | Consumer Name | | Lowercase kebab-case <service>-<role> (e.g., order-worker-fulfillment). Immutable after creation; SRE checks CR name uniqueness across namespace nats. |
+| F4 | Consuming Service User | | Existing or requested <service>-app-user needing pull/ACK/INFO ACLs; link User request (e.g., order-worker-app-user) |
 | F5 | Technical Contact | | Owner email and team channel (e.g., owner@company.com / #payments-dev) |
-| F6 | Filter Subject(s) | | Narrowest subject pattern(s) inside parent Stream (e.g., payments.order.created). Immutable after creation. |
-| F7 | Delivery Start Policy | | all / new / last / lastPerSubject / byStartSequence / byStartTime (immutable after creation) |
+| F6 | Filter Subject(s) | | Narrowest pattern(s) within parent Stream (e.g., payments.order.created); disjoint across Consumers for workqueue. Filter edits follow Phase 1 replacement policy. |
+| F7 | Delivery Start Policy | | all / new / last / lastPerSubject / byStartSequence / byStartTime (immutable; workqueue requires all) |
 | F8 | Start Sequence or Timestamp | | Required only if F7 is byStartSequence (integer) or byStartTime (RFC3339 UTC timestamp) |
-| F9 | Ack Wait Duration | | Processing timeout before redelivery (e.g., 30s; send InProgress heartbeats if jobs exceed Ack Wait) |
-| F10 | Max Delivery Attempts | | Finite redelivery cap (3-10; never unlimited). Phase 1 emits advisories only (no automated DLQ). |
+| F9 | Ack Wait Duration | | Processing timeout before redelivery (e.g., 30s; send InProgress before the effective timeout; backoff overrides Ack Wait) |
+| F10 | Max Delivery Attempts | | Finite total delivery attempts (3-10; never unlimited). At exhaustion an advisory is emitted; no automated DLQ. |
 | F11 | Max In-Flight Messages | | Bounded concurrent unacked cap (max 1000; set 1 only for strict single-worker sequential order) |
-| F12 | Retry Backoff Schedule | | Optional comma-separated retry delays overriding immediate redelivery (e.g., 5s, 30s, 2m) |
-| F13 | Shared Pool & No-Auto-DLQ Accepted | [ ] Confirmed | Confirm one durable consumer shared across pod replicas and app handles Term / error alerting at max deliveries |
+| F12 | Retry Backoff Schedule | | Optional ACK-timeout backoff (e.g., 5s, 30s, 2m; length <= Max Deliver). Overrides Ack Wait; NAK is immediate unless explicitly delayed. |
+| F13 | Shared Pool & No-Auto-DLQ Accepted | [ ] Confirmed | Confirm one durable per worker pool, idempotent processing, permanent failure handling and escalation for exhausted delivery attempts |
 
 ---
 
 ## 2. Update Mutable or Replace Immutable Consumer (Form ID: CON-02)
 
-Filter Subject(s) (F6), Delivery Start Policy (F7), and Start Sequence/Timestamp (F8) are **immutable**. Changing an immutable field requires SRE to delete and recreate the Consumer, which **resets the delivery cursor** according to Delivery Start Policy (F7). Ack Wait (F9), Max Delivery Attempts (F10), Max In-Flight Messages (F11), and Retry Backoff Schedule (F12) update in place cleanly.
+Phase 1 treats F6-F8 changes as coordinated replacement. Deleting/recreating a Consumer resets its cursor according to the approved start policy. Stop workers and review ACK floor, pending/in-flight messages, replay, duplicates and retention before replacement. F9-F12 can be tuned in place with SRE review. See [Resource Change Flow](../../platform-guides/resource.md#4-resource-change-flow).
 
 | Field ID | Field Name | Input | Guidance & Example |
 | --- | --- | --- | --- |
@@ -42,21 +42,21 @@ Filter Subject(s) (F6), Delivery Start Policy (F7), and Start Sequence/Timestamp
 | F3 | Consumer Name | | Existing lowercase consumer name (e.g., order-worker-fulfillment) |
 | F4 | Consuming Service User | | Service username holding ACLs for this consumer (e.g., order-worker-app-user) |
 | F5 | Technical Contact | | Owner email and team channel (e.g., owner@company.com / #payments-dev) |
-| F6 | Filter Subject(s) | | Leave blank unless replacing immutable filter (triggers Delete + Recreate) |
+| F6 | Filter Subject(s) | | Leave blank unless replacing filter (triggers Delete + Recreate) |
 | F7 | Delivery Start Policy | | Leave blank unless replacing immutable policy (triggers Delete + Recreate) |
-| F8 | Start Sequence or Timestamp | | Required only if F7 changes to byStartSequence / byStartTime |
+| F8 | Start Sequence or Timestamp | | Supply the approved start sequence or UTC timestamp whenever the replacement uses byStartSequence / byStartTime (including an F8-only change) |
 | F9 | Ack Wait Duration | | Current -> Requested; leave blank if unchanged (e.g., 30s -> 60s) |
 | F10 | Max Delivery Attempts | | Current -> Requested (3-10); leave blank if unchanged |
 | F11 | Max In-Flight Messages | | Current -> Requested (max 1000); leave blank if unchanged (e.g., 200 -> 500) |
 | F12 | Retry Backoff Schedule | | Leave blank if unchanged |
-| F14 | Immutable Cursor Reset Sign-Off | [ ] Confirmed / N/A | Required if changing F6/F7/F8: confirm worker pods stopped or cursor reset accepted |
-| F15 | Reason for Change & Linked Request | | Tuning or migration reason and ticket reference (e.g., REQ-325) |
+| F14 | Immutable Cursor Reset Sign-Off | [ ] Confirmed / N/A | Required if changing F6/F7/F8: confirm workers stopped, agreed restart position, backlog and cursor reset accepted, including duplicate and loss impact |
+| F15 | Reason for Change & Linked Request | | Reason, affected workers, restart/cutover plan, linked requests and acceptance criteria (e.g., REQ-325) |
 
 ---
 
 ## 3. Delete Consumer (Form ID: CON-03)
 
-Deleting a Consumer discards its acknowledgment cursor state. Messages remain in the Stream unless the Stream uses workqueue or interest retention.
+Deleting a Consumer discards its acknowledgment cursor state. Limits retention keeps messages until limits expire them; interest retention can drop messages when no Consumer needs them. Workqueue messages normally remain until ACKed or removed by limits. Review these effects before deletion.
 
 | Field ID | Field Name | Input | Guidance & Example |
 | --- | --- | --- | --- |
@@ -66,5 +66,5 @@ Deleting a Consumer discards its acknowledgment cursor state. Messages remain in
 | F3 | Consumer Name | | Existing lowercase consumer name (e.g., legacy-worker-audit) |
 | F4 | Consuming Service User | | Service username currently holding pull/ACK ACLs for this consumer |
 | F5 | Technical Contact | | Owner email and team channel (e.g., owner@company.com / #payments-dev) |
-| F16 | Worker Pods Stopped & Backlog Checked | [ ] Confirmed | Confirm worker pods are scaled down and any pending messages are safe to drop or leave in Stream |
-| F17 | User ACL Cleanup Action | | Remove consumer ACLs from User (via USR-02) / Keep ACLs / Retiring full User (via USR-04) |
+| F16 | Worker Pods Stopped & Backlog Checked | [ ] Confirmed | Confirm all workers stopped/drained, owners approved backlog and cursor loss, and retention effects reviewed |
+| F17 | User ACL Cleanup Action | | Coordinate revocation of obsolete pull/ACK/INFO ACLs via USR-02 or USR-04 before deletion; retain only approved access needed by unaffected workloads. Link requests. |

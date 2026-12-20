@@ -52,9 +52,9 @@ Pattern: **`<domain>.<entity>.<action>[.<detail>][.v<major>]`** (extend right-si
 
 ### 2.1 Pre-Approval Guardrails
 - Confirm all requested subjects satisfy Section 1.1 syntax, depth, no-ID, and no-env/infra rules.
-- Reject root `>` wildcards and any wildcard publish permissions on application requests.
+- Reject root `>` wildcards and wildcard publish permissions on new application requests. The existing DEFAULT sandbox ACL `default.>` is a baseline exception; publishers still use concrete subjects.
 - Separate conflicting persistence lifetimes into distinct subtrees (`orders.order.*` vs `orders.order-audit.*`) so Stream retention rules never collide.
-- Treat any subject rename as a coordinated producer/consumer migration rather than an in-place edit.
+- Treat any subject rename as a coordinated producer/consumer migration following [Resource Change Flow](resource.md#4-resource-change-flow). Check all Stream filters, Consumer filters and ACLs before cutover.
 
 ### 2.2 Action Routing & Handoff
 
@@ -62,7 +62,7 @@ Pattern: **`<domain>.<entity>.<action>[.<detail>][.v<major>]`** (extend right-si
 | --- | --- | --- | --- | --- |
 | USR-01 / USR-02 (F6, F7) | Valid syntax; concrete publish subjects; narrowest subscribe patterns | JetStream subjects must match a parent Stream ([Stream Standards](stream.md)) | [User Create](../operations/user.md#21-create) / [Update ACLs](../operations/user.md#option-a-update-permissions-allow--deny-acls----zero-downtime-sighup) | Approved publish/subscribe subjects confirmed in User handoff |
 | STR-01 / STR-02 (F4) | Disjoint from every existing Stream inside the same Account | Updates dependent User publish/info ACLs if new subjects added | [Stream Create](../operations/stream.md#21-create) / [Update](../operations/stream.md#22-update) | Captured subject pattern active on `Stream` CRD |
-| CON-01 / CON-02 (F6) | Strictly narrower than or equal to parent Stream `spec.subjects` | Immutable on Consumer; triggers Consumer ACL sync in [User Standards](user.md) | [Consumer Create](../operations/consumer.md#21-create) / [Update](../operations/consumer.md#22-update) | Filter pattern active on `Consumer` CRD |
+| CON-01 / CON-02 (F6) | Strictly narrower than or equal to parent Stream `spec.subjects` | Phase 1 treats filter changes as coordinated Consumer replacement; triggers Consumer ACL sync in [User Standards](user.md) | [Consumer Create](../operations/consumer.md#21-create) / [Update](../operations/consumer.md#22-update) | Filter pattern active on `Consumer` CRD |
 
 ---
 

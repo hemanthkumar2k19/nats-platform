@@ -6,25 +6,25 @@
 | --- | --- | --- |
 | **Cluster Topology** | Single cluster | Single cluster (`multi-cluster / Gateway / Leafnode excluded`) |
 | **Cluster Size** | 3-node cluster (`StatefulSet/nats`) | Odd scale-out (`5` / `7` nodes as demand grows) |
-| **JetStream Replication** | `R=3` across `3` nodes / AZs | `R=3` (`plus S2 compression & S3 archival tier`) |
-| **Cluster & Server Management** | Platform Team managed (Helm + `nats` CLI + in-pod LDM) | Platform Team managed + automated SRE workflows |
-| **Provisioning (Account, User, Stream, Consumer)** | App Team requests; Platform Team provisions manually (`NACK` CRDs + Helm) | GitOps PR workflow (`ArgoCD` / `Flux`) + Security Controller & NACK CRDs |
+| **JetStream Replication** | `R=3` across `3` worker nodes (three AZs required for managed-cloud acceptance) | `R=3` (`plus S2 compression & S3 archival tier`) |
+| **Cluster & Server Management** | SRE operated under Platform standards (Helm + `nats` CLI + in-pod LDM) | Platform Team managed + automated SRE workflows |
+| **Provisioning (Account, User, Stream, Consumer)** | App Team requests; SRE provisions manually under Platform standards (`NACK` CRDs + Helm) | GitOps PR workflow (`ArgoCD` / `Flux`) + Security Controller & NACK CRDs |
 | **AuthN & AuthZ** | Static username/password in `nats-values.yaml` (Helm as source of truth) + K8s Secrets | Custom Account/User CRDs reconciled by Security Controller (`NKey + JWT` Resolver) |
 | **Encryption** | Disabled (plaintext `nats://` inside internal VPC boundary) | TLS / mTLS in transit (`cert-manager`) + hardened pod `securityContext` |
 | **Backup & Restore** | Deferred (no scheduled JetStream backup or restore SLA) | Backup & Restore Controller (`BackupPolicy`/`RestoreRequest` CRDs -> encrypted S3/GCS) |
 | **Disaster Recovery (DR)** | Not in scope | Cross-AZ/region cluster rebuild + S3 Backup/Restore Controller |
 | **Application Onboarding** | Jira ticket intake ([Application Onboarding](app-guides/onboarding/overview.md)) | GitOps PR / Self-Service workflow backed by Policy-as-Code & Registry |
 | **Platform Validations** | Platform Team manual review against [Platform Guides](platform-guides/overview.md) | Automated CI policy checks + OPA/Kyverno admission gates |
-| **GitOps** | N/A (Platform Team executes `helm` / `kubectl` manually from Git-tracked repo) | Primary Wave 1 foundation (`ArgoCD` / `Flux` syncing Helm, NACK & Security CRDs) |
+| **GitOps** | N/A (SRE executes `helm` / `kubectl` manually from Git-tracked repo) | Primary Wave 1 foundation (`ArgoCD` / `Flux` syncing Helm, NACK & Security CRDs) |
 | **Self-Service** | Not available | Self-service PR / Portal within Catalog & Policy-as-Code guardrails |
 
 ---
 
 ## Phase 1 Operating Boundaries & Risk Acceptance
 
-- **No Phase 1 Backup, Restore, or DR**: `R=3` JetStream replication tolerates `1` broker or worker node loss automatically. However, deleting a `PVC`, `PV`, `Account`, `Stream`, or `Secret` is **permanent and non-rollbackable** for persisted data or deleted credentials -- there is no Phase 1 backup/restore path.
-- **Plaintext Internal VPC Boundary (Encryption Disabled)**: In-cluster and NLB client traffic uses plaintext `nats://` (`TCP:4222`). Compensating controls rely strictly on private VPC subnets, NLB/Ingress firewall rules ([Deployment Architecture](deployment.md)), least-privilege SBAC ACLs, and prohibiting unencrypted regulated/PII payloads unless encrypted by the sending application.
-- **Manual SRE Execution (No Automated GitOps / Self-Service)**: Git acts as the version-controlled source of truth for Helm charts, values, and manifests; Platform engineers apply all changes manually via `helm` and `kubectl` after Jira review.
+- **No Phase 1 Backup, Restore, or DR**: `R=3` JetStream replication tolerates `1` broker or worker node loss automatically. Deleting a single failed broker PVC can recover from the other healthy replicas under [Server Replace](operations/server.md#22-replace). Deleting all copies, a Stream or its retained messages, or losing quorum permanently can cause unrecoverable data loss. Deleted credentials require reissue if unavailable. Phase 1 has no backup/restore path for lost data.
+- **Plaintext Internal VPC Boundary (Encryption Disabled)**: In-cluster and NLB client traffic uses plaintext `nats://` (`TCP:4222`). Compensating controls require private VPC subnets, approved internal NLB/Ingress and firewall/network-policy rules ([Deployment Architecture](deployment.md)), least-privilege SBAC ACLs, and prohibiting unencrypted regulated/PII payloads unless encrypted by the sending application. SRE verifies these controls before handing over access.
+- **Manual SRE Execution (No Automated GitOps / Self-Service)**: Git acts as the version-controlled source of truth for Helm charts, values, and manifests; SRE applies all changes manually via `helm` and `kubectl` after Jira review.
 
 ---
 

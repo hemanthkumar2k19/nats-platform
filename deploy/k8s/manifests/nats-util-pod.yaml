@@ -5,8 +5,9 @@
 #   kubectl apply -n nats -f deploy/k8s/manifests/nats-util-pod.yaml
 #   kubectl wait --for=condition=Ready pod/nats-util -n nats --timeout=60s
 #   kubectl exec -n nats nats-util -- /scripts/verify-sys-access.sh
-#   kubectl exec -n nats nats-util -- /scripts/verify-platform-access.sh
-#   kubectl exec -n nats nats-util -- /scripts/verify-app-access.sh
+#   # Only in an approved disposable DEFAULT test environment:
+#   kubectl exec -n nats nats-util -- env NATS_VERIFY_DISPOSABLE=1 /scripts/verify-platform-access.sh
+#   kubectl exec -n nats nats-util -- env NATS_VERIFY_DISPOSABLE=1 /scripts/verify-app-access.sh
 #   kubectl exec -it -n nats nats-util -- sh
 #   kubectl delete -n nats -f deploy/k8s/manifests/nats-util-pod.yaml
 apiVersion: v1
@@ -28,7 +29,7 @@ spec:
     runAsGroup: 1000
   containers:
     - name: nats-util
-      image: <registry>/nats-util:0.5.1
+      image: <registry>/nats-util:0.5.1-r1
       imagePullPolicy: IfNotPresent
       env:
         # Target NATS endpoint: ClusterIP inside nats namespace by default.
@@ -36,7 +37,7 @@ spec:
         # External NLB:    "nats://<nlb-ip-or-dns>:4222"
         - name: NATS_SERVER
           value: "nats://nats-svc:4222"
-        # Expected JetStream replica factor for verify-platform-access.sh & enable-app-access.sh.
+        # Expected JetStream replica factor for verify-platform-access.sh.
         - name: NATS_REPLICAS
           value: "3"
         # Namespace and Secret name labels shown in script diagnostic hints.

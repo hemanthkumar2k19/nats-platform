@@ -14,7 +14,7 @@ SRE standards for Authentication (AuthN) and Subject-Based Access Control (AuthZ
 | --- | --- | --- | --- |
 | System User | `$SYS` | `sys-user` | SRE & Surveyor cluster health, `$SYS.>` telemetry, meta/server ops |
 | Platform User | Tenant (`DEFAULT`, `<ACCOUNT>`) | `<account>-platform-user` | NACK Account CR and SRE tenant Stream/Consumer lifecycle |
-| Application User | Tenant (`DEFAULT`, `<ACCOUNT>`) | `<service>-app-user` (or `<account>-app-user`) | App publish, durable pull/ACK, INFO/DIRECT.GET on approved subjects |
+| Application User | Tenant (`DEFAULT`, `<ACCOUNT>`) | `<service>-app-user` (or `<account>-app-user`) | App publish, durable pull/ACK, INFO and explicitly approved point reads on named Streams |
 
 ### Form-to-YAML & Secret Translation (USR-01..04)
 
@@ -22,36 +22,41 @@ Triggered by [User Onboarding Intake](../app-guides/onboarding/user-intake.md) (
 
 | Intake Ref & Field | Target File / Artifact | Target Field / Key | Validation & SRE Rule |
 | --- | --- | --- | --- |
-| F1: Account Name (USR-01..04) | deploy/k8s/nats/dev-values/nats-values.yaml | `config.merge.accounts.<ACCOUNT>.users` | Parent Account must exist and be Ready=True |
+| F1: Account Name (USR-01..04) | deploy/k8s/nats/dev-values/nats-values.yaml | `config.merge.accounts.<ACCOUNT>.users` | Application User requires parent Account CR Ready=True; Platform User is created during Account bootstrap |
 | F2: Service Name (USR-01..04) | deploy/k8s/nats/dev-values/nats-values.yaml | `users[].user`, `container.env.NATS_<USER_UPPER>_PASSWORD` | Derive `<username>` = `<service>-app-user`; replace `-` with `_` in `<USER_UPPER>` (never share platform/sys users) |
-| F2: Service Name (USR-01, USR-03, USR-04) | Secret/nats-auth-secret (namespace nats) | `<username>-password` | Holds broker-side static password |
+| F2: Service Name (USR-01, USR-03, USR-04) | Secret/nats-auth-secret (namespace nats) | `<username>-password` | Holds broker-side static password; retain existing DEFAULT `app-password` / `platform-password` and System `sys-password` keys |
 | F2: Service Name (USR-01, USR-03, USR-04) | Secret/`<service>-app-auth` (namespace nats) | `user`, `password` | Holds service credentials (`nats-<username>-ctx` CLI context) |
 | F4: Target K8s Workload Namespace (USR-01, USR-03, USR-04) | Workload namespace Secret/`<service>-app-auth` | `user`, `password` | Deliver or clean up Secret in target app namespace if pods run outside nats |
 | F6: Publish Subjects (USR-01..02) | deploy/k8s/nats/dev-values/nats-values.yaml | `permissions.publish.allow` | Validate against [Subject Standards](subject.md#11-naming-wildcard-versioning--form-enforcement-rules); zero root `>` |
 | F7: Subscribe / Reply Subjects (USR-01..02) | deploy/k8s/nats/dev-values/nats-values.yaml | `permissions.subscribe.allow` | Validate against [Subject Standards](subject.md#11-naming-wildcard-versioning--form-enforcement-rules) |
-| F8: Target Stream Name(s) (USR-01..02) | deploy/k8s/nats/dev-values/nats-values.yaml | `permissions.publish.allow` | When F5 uses JetStream: add `$JS.API.STREAM.INFO.<STREAM>`; add `$JS.API.STREAM.MSG.GET.<STREAM>` and `$JS.API.DIRECT.GET.<STREAM>.>` only when Consume/Both or point-read lookups are needed (`DIRECT.GET` also requires `allowDirect: true` on Stream) |
+| F8: Target Stream Name(s) (USR-01..02) | deploy/k8s/nats/dev-values/nats-values.yaml | `permissions.publish.allow` | When F5 uses JetStream: add `$JS.API.STREAM.INFO.<STREAM>`; grant `$JS.API.STREAM.MSG.GET.<STREAM>` only for explicitly approved whole-Stream point reads. For direct reads, grant the exact `$JS.API.DIRECT.GET.<STREAM>` for sequence/batch reads or `$JS.API.DIRECT.GET.<STREAM>.<approved-subject>` for last-by-subject lookups, as applicable (`allowDirect: true` required). |
 | F9: Target Consumer Name(s) (USR-01..02) | deploy/k8s/nats/dev-values/nats-values.yaml | `permissions.publish.allow` | When F5 uses JetStream Consume/Both: add `$JS.API.CONSUMER.MSG.NEXT.<STREAM>.<CONSUMER>`, `$JS.ACK.<STREAM>.<CONSUMER>.>`, `$JS.API.CONSUMER.INFO.<STREAM>.<CONSUMER>` |
 | F3, F5, F10-F16: Governance & Sign-Offs | Request Ticket | Audit Log | Check max payload <= 1 MB (F10), VPC non-PII (F11), rollout window (F13), stopped pods & delete sign-off (F14-F16) |
-| Platform-Fixed (Not on Form) | deploy/k8s/nats/dev-values/nats-values.yaml | `users[].password`, `subscribe.allow`, `publish.allow`, `deny` | Expand `<< $NATS_<USER_UPPER>_PASSWORD >>` unquoted; allow `_INBOX.>` subscribe (plus `_INBOX.>` publish if F7 has Request-Reply responder); apply full mandatory `deny` profile (Section 4.3) |
+| Platform-Fixed (Not on Form) | deploy/k8s/nats/dev-values/nats-values.yaml | `users[].password`, `subscribe.allow`, `publish.allow`, `deny` | Expand `<< $NATS_<USER_UPPER>_PASSWORD >>` unquoted; allow the approved requester's inbox prefix for replies; if F7 has a responder, grant only approved requester inbox publish patterns. `_INBOX.>` publish is the DEFAULT sandbox exception or an explicitly approved shared-account requirement; apply full mandatory `deny` profile (Section 4.3) |
 
 ---
 
 ## 2. SRE Onboarding Review & Trigger Routing
 
 ### 2.1 Pre-Approval Guardrails
-- Always enforce explicit `deny` overrides on Platform Users and App Users (Section 4.2 and 4.3).
+- Always enforce explicit `deny` overrides on Platform Users and App Users (Section 4.2 and 4.3). A direction with no approved subjects must explicitly deny `>`; an empty/missing allow list can permit unlisted subjects. Keep a nonempty allow list for each direction with approved access.
 - Block `$JS.API.CONSUMER.CREATE.>`, `STREAM.NAMES`, and `CONSUMER.NAMES.>` on all App Users so services use durable NACK pull consumers and configure streamName/durableName explicitly.
 - Reserve `$JS.API.META.>` and `$JS.API.SERVER.>` strictly for sys-user; Tenant stream/consumer stepdown belongs to `<account>-platform-user`.
-- Confirm parent Account (ACC-01), Streams (STR-01), and Consumers (CON-01) exist before approving JetStream Consume ACLs (F8, F9), and enforce max payload <= 1 MB (F10) plus VPC non-PII sign-off (F11).
+- The DEFAULT sandbox includes a whole-Stream message-get grant and broad reply inbox permissions for commissioning only. Its Stream has `allowDirect: false`, so direct-read permission is not granted. Confirm parent Account and applicable Streams (including publish-only) and Consumers exist before activating Application User ACLs (F8, F9), and enforce max payload <= 1 MB (F10) plus VPC non-PII sign-off (F11).
+
+- Follow [Resource Lifecycle](resource.md) for the bootstrap exception, change and retirement order. Validate usernames, env keys and Secret names across the shared namespace.
+- Grant only role-specific APIs: Core NATS has business subject permissions; JetStream publishers need the approved publish subjects and stream information; consumers need exact approved pull/ACK/INFO bindings. Grant point reads only if explicitly needed. Stream message-get and stream-wide direct reads bypass Consumer filtering and can expose the whole Stream. Obtain data-owner approval for that access. Prefer subject-scoped direct last-by-subject reads when appropriate; verify the exact API and SDK behavior.
+- `_INBOX.>` subscription is account-wide and can expose replies (including pull data) to other users in that account. Prefer distinct approved client inbox prefixes and matching ACLs where the SDK supports them. Review responder publish scope and reply injection risks; use separate Accounts when confidentiality between services is required. DEFAULT broad inbox access is for disposable smoke testing. Verify scoped grants through actual requests and pulls.
+- Password rotation requires an agreed reconnect window, actual old credential rejection on every broker, and dependent workload/controller verification. Keep passwords out of request records.
 
 ### 2.2 Action Routing & Handoff
 
 | Form & Action | Pre-Condition Check | Cross-Resource Dependencies | Operations SOP | Completion Output |
 | --- | --- | --- | --- | --- |
-| USR-01: Create App User | Account Ready=True; F6/F7 valid; F10/F11 approved | Requires parent Streams (STR-01) and Consumers (CON-01) Ready if F5 consumes from JetStream | [User Create](../operations/user.md#21-create) | Return NLB/ClusterIP endpoint, `<service>-app-auth` Secret (F4 namespace), `<username>`, Account/Stream/Consumer names, and approved subjects |
-| USR-02: Update ACLs | New F6/F7 subjects compliant; new F8/F9 CRs Ready | Synced after [Consumer Create / Delete](consumer.md) or [Stream Create](stream.md) | [User Update Option A](../operations/user.md#option-a-update-permissions-allow--deny-acls----zero-downtime-sighup) | Confirm updated publish/subscribe/consumer ACLs live (`SIGHUP` zero-downtime) |
+| USR-01: Create App User | Account Ready=True; F6/F7 valid; F10/F11 approved | Requires Streams Ready for JetStream publishing/consuming and Consumers Ready for JetStream consuming; Core NATS requires Account only | [User Create](../operations/user.md#21-create) | Return NLB/ClusterIP endpoint, `<service>-app-auth` Secret (F4 namespace), `<username>`, Account/Stream/Consumer names, and approved subjects |
+| USR-02: Update ACLs | New F6/F7 subjects compliant; new F8/F9 CRs Ready | Grant after new resource readiness; revoke obsolete ACLs during coordinated retirement | [User Update Option A](../operations/user.md#option-a-update-permissions-allow--deny-acls----zero-downtime-sighup) | Verify approved grants and revoked permissions across brokers after reload |
 | USR-03: Rotate Password | Coordinated broker + app restart window accepted (F13) | Triggers broker StatefulSet rollout + workload pod restart in F4 namespace | [User Update Option B](../operations/user.md#option-b-rotate-password-secret-update--rolling-pod-restart) | Confirm new Secret synced to F4 namespace and old password rejected |
-| USR-04: Delete App User | Workloads scaled to zero (F14); irreversible sign-off (F15, F16) | Retire any exclusive Consumers (CON-03) first if decommissioning service; triggered by ACC-03 for cleanup | [User Delete](../operations/user.md#23-delete) | Confirm user removed from `nats-values.yaml` and Secrets deleted in nats & F4 namespace |
+| USR-04: Delete App User | Workloads scaled to zero (F14); irreversible sign-off (F15, F16) | Stop affected workloads, revoke access and separately retire exclusive Consumers as approved; retain shared resources | [User Delete](../operations/user.md#23-delete) | Confirm user removed from `nats-values.yaml` and Secrets deleted in nats & F4 namespace |
 
 ---
 
@@ -97,15 +102,17 @@ Unrestricted `$SYS` privileges for cluster diagnostics, Surveyor scraping, and s
 ### 4.3 Application User (`<service>-app-user`, Tenant Account)
 
 #### Allow
+Select entries by capability (Core NATS, JetStream publish, JetStream consume, or explicitly approved point reads). For unused publish or subscribe directions use `deny: [">"]` rather than an empty allow list. Core NATS uses approved business subjects, with inbox permissions where needed. JetStream consumers use exact Stream/Consumer pairs.
+
 | Subject | API | Reason |
 | --- | --- | --- |
 | `$JS.API.CONSUMER.MSG.NEXT.<STREAM>.<CONSUMER>` | Consumer Next (Publish) | Request next message batch for SRE-provisioned durable pull workers. |
 | `$JS.ACK.<STREAM>.<CONSUMER>.>` | Consumer Ack (Publish) | Acknowledge processed messages (Ack, Nak, Term, InProgress). |
 | `$JS.API.CONSUMER.INFO.<STREAM>.<CONSUMER>` | Consumer Info (Publish) | Inspect consumer state during SDK startup and health checks. |
 | `$JS.API.STREAM.INFO.<STREAM>` | Stream Info (Publish) | Inspect stream status and bounds during SDK initialization. |
-| `$JS.API.STREAM.MSG.GET.<STREAM>` | Direct Msg Get (Publish) | Retrieve individual message by sequence or last-by-subject. |
-| `$JS.API.DIRECT.GET.<STREAM>.>` | Direct Scale Get (Publish) | High-performance read directly from stream replicas (requires `allowDirect: true` on Stream). |
-| `_INBOX.>` | Reply Inbox (Subscribe) | Receive PubAck, pull batches, and JetStream API replies (+ Publish if Request-Reply responder). |
+| `$JS.API.STREAM.MSG.GET.<STREAM>` | Direct Msg Get (Publish) | Retrieve individual messages by sequence or last-by-subject; permission covers the entire Stream and requires explicit approval. |
+| `$JS.API.DIRECT.GET.<STREAM>` or `$JS.API.DIRECT.GET.<STREAM>.<approved-subject>` | Direct Get (Publish) | Optional sequence/batch or last-by-subject point read, respectively; requires `allowDirect: true`. Grant only approved read scope. |
+| Approved inbox prefix (DEFAULT uses `_INBOX.>`) | Reply Inbox (Subscribe) | Receive PubAck, pull batches and API replies. Responder publish access must be separately approved for requester inbox prefixes. |
 
 #### Deny
 | Subject | API | Reason |

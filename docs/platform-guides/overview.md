@@ -1,6 +1,6 @@
 # NATS Platform Standards Overview
 
-Master index for SRE and Platform Engineers designing, validating, and governing NATS resources in Phase 1. Tenant-onboarded guides (Account, Subject, User, Stream, Consumer) follow one zero-duplication 3-section layout: **1. Standards & Form-to-YAML Mapping** (with separate Target File and Target Field columns), **2. SRE Onboarding Review & Trigger Routing** (`2.1 Pre-Approval Guardrails` and `2.2 Action Routing & Handoff`), and **3. Phase 1 Scope Boundary** (plus **4. Permission Profiles Reference** in `user.md`). Platform-internal guides (Cluster, Server) follow the same 3-section structure without App intake forms. Runtime CLI execution steps live strictly in [Operations Overview](../operations/overview.md) and Day-0 setup in [Installation Guide](../installation.md).
+Shared index for Application Teams and SRE designing, validating, and governing NATS resources in Phase 1. Start with [Resource Lifecycle](resource.md) for ownership, provisioning, changes, retirement and handoff. Tenant-onboarded guides (Account, Subject, User, Stream, Consumer) follow one zero-duplication 3-section layout: **1. Standards & Form-to-YAML Mapping** (with separate Target File and Target Field columns), **2. SRE Onboarding Review & Trigger Routing** (`2.1 Pre-Approval Guardrails` and `2.2 Action Routing & Handoff`), and **3. Phase 1 Scope Boundary** (plus **4. Permission Profiles Reference** in `user.md`). Platform-internal guides (Cluster, Server) follow the same 3-section structure without App intake forms. Runtime CLI execution steps live strictly in [Operations Overview](../operations/overview.md) and Day-0 setup in [Installation Guide](../installation.md).
 
 ---
 
@@ -8,6 +8,7 @@ Master index for SRE and Platform Engineers designing, validating, and governing
 
 | NATS Layer | Design & Validation Guide | Runtime Operations SOP | Source Manifests |
 | --- | --- | --- | --- |
+| Resource Lifecycle | [Shared Resource Lifecycle](resource.md) | [Operations Overview](../operations/overview.md) | Jira requests, Git-tracked manifests and workload Secret references |
 | Cluster & Helpers | [Cluster Standards](cluster.md) | [Cluster Operations](../operations/cluster.md), [NACK Operations](../operations/nack.md), [Surveyor Operations](../operations/surveyor.md) | charts/*.tgz, nats/dev-values/nats-values.yaml, nack/dev-values/nack-values.yaml, nats-surveyor/dev-values/nats-surveyor-values.yaml, manifests/nats-surveyor-ingress.yaml |
 | Server | [Server Standards](server.md) | [Server Operations](../operations/server.md) | nats/dev-values/nats-values.yaml (resources, `GOMEMLIMIT`, reloader, PDB) |
 | Account | [Account Standards](account.md) | [Account Operations](../operations/account.md) | nats/dev-values/nats-values.yaml, nack/defaults/01-default.account.yaml, nack/tenants/<account>/account.yaml |

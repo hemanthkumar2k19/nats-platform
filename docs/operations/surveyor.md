@@ -23,8 +23,10 @@ Expected: `nats-surveyor` release in `deployed` status.
 kubectl get deployment nats-surveyor -n nats
 ```
 
+Confirm the target chart, explicitly pinned Surveyor image, Kubernetes and NATS server compatibility from release notes. Render the proposed chart with all active overrides and verify actual image tags and settings. Record prior Git/Helm revisions and validate locally before applying.
+
 #### Step 1: Pull Latest `.tgz` from Public Repo & Push to Internal Git Repo
-Add and refresh the official NATS Helm repo, download `surveyor-<NEW_VERSION>.tgz` into `deploy/k8s/charts/`, remove the retired archive, and push to the internal Git repository:
+Add and refresh the official NATS Helm repo, download `surveyor-<NEW_VERSION>.tgz` into `deploy/k8s/charts/`, retain the previous archive through the rollback window, and push to the internal Git repository:
 
 ```bash
 helm repo add nats https://nats-io.github.io/k8s/helm/charts/
@@ -43,10 +45,6 @@ helm pull nats/surveyor --version <NEW_VERSION> -d deploy/k8s/charts/
 ```
 
 ```bash
-rm deploy/k8s/charts/surveyor-<OLD_VERSION>.tgz
-```
-
-```bash
 git add deploy/k8s/charts/
 ```
 
@@ -60,11 +58,11 @@ git push
 
 #### Step 2: Dry-Run & Upgrade Surveyor Release
 ```bash
-helm template nats-surveyor ./deploy/k8s/charts/surveyor-<NEW_VERSION>.tgz -n nats -f deploy/k8s/nats-surveyor/dev-values/nats-surveyor-values.yaml | kubectl apply -n nats --dry-run=server -f -
+helm template nats-surveyor ./deploy/k8s/charts/surveyor-<NEW_VERSION>.tgz -n nats "${SURVEYOR_VALUES_ARGS[@]}" | kubectl apply -n nats --dry-run=server -f -
 ```
 
 ```bash
-helm upgrade nats-surveyor ./deploy/k8s/charts/surveyor-<NEW_VERSION>.tgz -n nats -f deploy/k8s/nats-surveyor/dev-values/nats-surveyor-values.yaml --wait
+helm upgrade nats-surveyor ./deploy/k8s/charts/surveyor-<NEW_VERSION>.tgz -n nats "${SURVEYOR_VALUES_ARGS[@]}" --wait
 ```
 
 #### Verify
@@ -76,9 +74,10 @@ Expected: `deployment "nats-surveyor" successfully rolled out`.
 ```bash
 kubectl logs -n nats deploy/nats-surveyor --tail=20
 ```
-Expected: Clean `$SYS` polling across all configured servers.
+Expected: Clean `$SYS` polling across all configured servers. Verify `/healthz` and `/metrics` using the checks in Update; confirm expected and surveyed server counts match the cluster and scrape targets are healthy.
 
 #### Rollback
+Restore recorded pre-change Git configuration and active overlays, then verify the helper and its dependencies after recovery.
 ```bash
 helm history nats-surveyor -n nats
 ```
@@ -100,26 +99,28 @@ git pull
 Expected: Local repository synced with updated `nats-surveyor-values.yaml` (for example `config.expectedServers: 5`).
 
 ```bash
-helm template nats-surveyor ./deploy/k8s/charts/surveyor-0.20.12.tgz -n nats -f deploy/k8s/nats-surveyor/dev-values/nats-surveyor-values.yaml | kubectl apply -n nats --dry-run=server -f -
+helm template nats-surveyor "$SURVEYOR_CHART" -n nats "${SURVEYOR_VALUES_ARGS[@]}" | kubectl apply -n nats --dry-run=server -f -
 ```
 
 #### Apply Update
 ```bash
-helm upgrade nats-surveyor ./deploy/k8s/charts/surveyor-0.20.12.tgz -n nats -f deploy/k8s/nats-surveyor/dev-values/nats-surveyor-values.yaml --wait
+helm upgrade nats-surveyor "$SURVEYOR_CHART" -n nats "${SURVEYOR_VALUES_ARGS[@]}" --wait
 ```
 
-*(Only if external HTTP scraping via Ingress is enabled and annotations were modified:)*
+*(Only if external HTTP scraping via Ingress is enabled and annotations were modified: validate the internal ingress annotations and run a server dry-run before applying.)*
 ```bash
 kubectl apply -n nats -f deploy/k8s/manifests/nats-surveyor-ingress.yaml
 ```
 
 #### Verify
-Forward port `7777` in a second terminal (`kubectl port-forward -n nats svc/nats-surveyor 7777:7777`) and confirm `nats_up == 1` and `nats_survey_expected_count` matches your broker count:
+Confirm `/healthz` returns HTTP success and port-forward port `7777` in a second terminal (`kubectl port-forward -n nats svc/nats-surveyor 7777:7777`) and confirm `nats_up == 1` and both `nats_survey_expected_count` and `nats_survey_surveyed_count` match the broker count. Verify the actual configured Prometheus target is `up == 1` and alerts reach the observability owner:
 ```bash
 curl -s http://127.0.0.1:7777/metrics | grep -E "^(nats_up|nats_survey_expected_count|nats_survey_surveyed_count)"
 ```
 
 #### Rollback
+If Ingress was changed, restore its recorded previous manifest separately from Helm. Verify the metric endpoint and scrape target after recovery.
+
 ```bash
 helm history nats-surveyor -n nats
 ```
@@ -163,9 +164,11 @@ kubectl describe deployment nats-surveyor -n nats
 
 ### 1.4 Delete
 
-Removes NATS Surveyor and its optional Ingress (`deploy/k8s/manifests/nats-surveyor-ingress.yaml`). Deleting Surveyor stops Prometheus scraping only and has zero impact on NATS client traffic or JetStream data.
+Removes NATS Surveyor and its optional Ingress (`deploy/k8s/manifests/nats-surveyor-ingress.yaml`). Deleting Surveyor removes its monitoring coverage; coordinate the scrape target and alert changes with the observability owner before removal.
 
 #### Pre-Check
+Confirm the monitoring owner has approved the loss of coverage or replacement and that retirement is coordinated with active alerts.
+
 ```bash
 helm list -n nats
 ```
@@ -186,7 +189,7 @@ kubectl get pods -n nats
 Expected: `nats-surveyor` removed while `nats-[0..2]` and `nack` stay unaffected.
 
 #### Rollback
-Reinstall Surveyor from the vendored chart archive in `deploy/k8s/charts/`:
+Reinstall Surveyor using the recorded active values and restore the approved Ingress and scrape target if previously enabled. Use the vendored chart archive in `deploy/k8s/charts/`:
 ```bash
-helm upgrade --install nats-surveyor ./deploy/k8s/charts/surveyor-0.20.12.tgz -n nats -f deploy/k8s/nats-surveyor/dev-values/nats-surveyor-values.yaml --wait
+helm upgrade --install nats-surveyor "$SURVEYOR_CHART" -n nats "${SURVEYOR_VALUES_ARGS[@]}" --wait
 ```

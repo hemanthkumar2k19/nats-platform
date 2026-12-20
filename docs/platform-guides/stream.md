@@ -28,7 +28,7 @@ Triggered by [Stream Onboarding Intake](../app-guides/onboarding/stream-intake.m
 | F13: Direct Replica Read Needed (STR-01..02) | deploy/k8s/nack/tenants/`<account>`/streams/`<stream>`.yaml | `spec.allowDirect` | Yes -> true; No -> false | false |
 | F14: Per-Message TTL Needed (STR-01..02) | deploy/k8s/nack/tenants/`<account>`/streams/`<stream>`.yaml | `spec.allowMsgTtl` | Yes -> true; No -> false | false |
 | F3, F6, F15-F20: Governance & Sign-Offs | Request Ticket | Audit Log | Reuse check (F6), storage/no-backup sign-offs (F15, F18-F20), limit pruning (F16), reason (F17) | No YAML change |
-| Platform-Fixed (Not on Form) | deploy/k8s/nack/tenants/`<account>`/streams/`<stream>`.yaml | `metadata.namespace`, `spec.storage`, `spec.replicas`, `spec.discard`, `spec.maxConsumers` | Always nats, file (immutable), 3 (R=3), old, -1 (bounded by Account `max_consumers` < 1,000/stream) | nats / file / 3 / old / -1 |
+| Platform-Fixed (Not on Form) | deploy/k8s/nack/tenants/`<account>`/streams/`<stream>`.yaml | `metadata.namespace`, `spec.storage`, `spec.replicas`, `spec.discard`, `spec.maxConsumers` | Always nats, file (immutable), 3 (R=3), old, -1 (default Stream setting; verify effective per-stream Account/server limits and aggregate admission budget) | nats / file / 3 / old / -1 |
 
 ### 1.2 Reuse vs Create Decision Criteria
 
@@ -57,21 +57,25 @@ Default to **reusing an existing compatible Stream** in the same Account and add
 ### 2.1 Pre-Approval Guardrails
 - Evaluate Reuse vs Create (Section 1.2) before approving any new Stream.
 - Validate parent Account Ready=True, `max_streams` headroom, `sum(all streams maxBytes * 3) <= Account max_file`, explicit bounded limits (`maxAge`, `maxBytes`, `maxMsgs`), and disjoint `spec.subjects` ([Subject Standards](subject.md)).
-- Plan Stream sharding before reaching ~7,000 writes/s or ~10,000 ACKs/s on a single Raft group; R=3 lets NATS 2.15 rebalance replicas cleanly during maintenance.
+- Evaluate Stream sharding when representative load tests show Raft, IOPS or latency saturation. R=3 preserves quorum with one broker unavailable when replicas are healthy.
 - Maintain Git-tracked CRDs only (`--control-loop` 15s overwrites manual CLI mutations); `spec.name` and `spec.storage` are immutable after create.
+
+- Check CR name uniqueness across all Streams in namespace `nats`; see [Resource Lifecycle](resource.md#2-resource-dependencies).
+- Retention review: `limits` supports independent replaying consumers; `workqueue` requires non-overlapping consumer filters, explicit ACKs and delivery of all available work; it removes acknowledged work; `interest` retains messages only while matching consumer interest requires them. Assess message loss when consumers are absent, replaced or deleted; coordinate producer startup accordingly. All modes remain subject to stream limits. See [NATS retention policies](https://docs.nats.io/learn/jetstream/retention-policies).
+- For subject migration, review captured filters, existing messages, all subscribers and ACLs. Avoid simultaneous overlapping stream subjects; agree a cutover window when parallel capture is impossible.
 
 ### 2.2 Action Routing & Handoff
 
 | Form & Action | Pre-Condition Check | Cross-Resource Dependencies | Operations SOP | Completion Output |
 | --- | --- | --- | --- | --- |
 | STR-01: Create Stream | Section 2.1 passes; Account quota & subject disjointness verified | Requires parent Account Ready (ACC-01); enables subsequent Consumers (CON-01) and User ACLs (USR-01/02) | [Stream Create](../operations/stream.md#21-create) | Confirm `<STREAM>` Ready=True with 3 online replicas to requester |
-| STR-02: Update Stream | Reject renames (F2) or storage edits; pruning sign-off (F16) checked when shrinking limits or switching retention | If F4 subjects change, sync User publish/subscribe ACLs via [User Standards](user.md) | [Stream Update](../operations/stream.md#22-update) | Confirm updated bounds/subjects reconciled on `Stream` CRD |
-| STR-03: Delete Stream | Publishers stopped & irreversible sign-offs (F18-F20) recorded | Dependent Consumers (CON-03) must delete first via [Consumer Operations](../operations/consumer.md#23-delete); triggered before ACC-03 | [Stream Delete](../operations/stream.md#23-delete) | Confirm Stream CRD removed (persisted messages purged across replicas) |
+| STR-02: Update Stream | Reject renames (F2) or storage edits; pruning sign-off (F16) checked when shrinking limits; retention changes require approved migration and compatibility review | If F4 subjects change, review Consumer filters and coordinate producer/consumer cutover and User ACL changes via [Resource Lifecycle](resource.md) | [Stream Update](../operations/stream.md#22-update) | Confirm updated bounds/subjects reconciled on `Stream` CRD |
+| STR-03: Delete Stream | Publishers stopped & irreversible sign-offs (F18-F20) recorded | Stop affected applications and revoke obsolete access, then retire dependent Consumers before Stream deletion | [Stream Delete](../operations/stream.md#23-delete) | Confirm Stream CRD removed (persisted messages purged across replicas) |
 
 ---
 
 ## 3. Phase 1 Scope Boundary
 
 - **Account-Local Streams Only:** Subject transforms, stream mirroring/sourcing, `jsDomain`, scheduled backups/restores, and DR are deferred to Phase 2 ([Scope](../scope.md)).
-- **Deletion Locks:** `preventDelete` and `preventUpdate` remain false in Dev for smoke iteration; enable true if extra CRD protection is needed in Phase 1 (Phase 2 policy automation deferred).
+- **Deletion Locks:** `preventDelete` and `preventUpdate` remain false in Dev for smoke iteration. `preventDelete: true` preserves the underlying JetStream resource when its CR is deleted; `preventUpdate: true` suppresses NACK updates. Neither prevents Kubernetes CR changes. Use deliberate approval and RBAC for deletion protection, and verify pinned controller behavior.
 - **References:** [JetStream Concepts](https://docs.nats.io/concepts/jetstream) | [Synadia: How Many Subjects for a JetStream Stream?](https://www.synadia.com/blog/how-many-subjects-jetstream-stream)
