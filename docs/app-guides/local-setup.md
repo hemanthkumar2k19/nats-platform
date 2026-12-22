@@ -1,6 +1,6 @@
 # NATS Local Setup Guide
 
-Local development options aligned with the Phase 1 cluster (`nats:2.15.3-alpine`) and repository manifests ([deploy/local/](../../deploy/local/local_setup.md)).
+Local development options aligned with NATS `2.15.3-alpine`.
 
 ---
 
@@ -13,7 +13,7 @@ Local development options aligned with the Phase 1 cluster (`nats:2.15.3-alpine`
 | **Endpoint** | `nats://127.0.0.1:4222` (monitor `:8222`) | `nats://127.0.0.1:4222` via `NodePort 30222` (monitor `:8222` via `30822`) |
 | **AuthN / AuthZ** | None (unauthenticated; allows all JetStream calls) | 3-tier SBAC enabled (`default-app-user` from Secret `default-app-auth`) |
 | **Streams & Consumers** | Auto-created by test fixtures if needed | Pre-provisioned declaratively by NACK (`DEFAULT_STREAM`, `default-consumer`) |
-| **Setup Guide** | Section 2 below (`~1` min) | [deploy/local/local_setup.md](../../deploy/local/local_setup.md) (`~5` min) |
+| **Setup Guide** | Section 2 | Section 3 |
 
 > [!WARNING]
 > **Prevent Dev/Prod Surprises:** Option A (`nats-server -js`) allows `CreateStream` and `CreateConsumer` calls, whereas shared Dev/Prod clusters (and Option B KIND) **block all app-side DDL with `Permissions Violation`**. Keep any local Stream/Consumer creation strictly inside local test fixtures, never in service startup code.
@@ -47,7 +47,7 @@ nats --server nats://127.0.0.1:4222 consumer add DEFAULT_STREAM default-consumer
 
 ---
 
-The standalone sandbox is unauthenticated and uses one replica; keep it isolated to local development. Use only synthetic test data. Use the pinned native binary if choosing the native workflow. Provision test fixtures before starting the application, and use the same named Stream and Consumer bindings as KIND. For local unauthenticated clients omit username/password options instead of supplying production credentials.
+Keep the unauthenticated single-replica sandbox local and use synthetic data. Use the pinned native binary if applicable, provision fixtures before app startup and omit username/password options for this sandbox.
 
 ## 3. Option B: Full KIND Parity (`R=3` & RBAC)
 
@@ -73,4 +73,4 @@ KIND uses a smaller storage and compute budget, local NodePorts and a single loc
 - Test an unavailable endpoint, missing durable or invalid credential and verify the application becomes unready without creating resources.
 - Stop the application and verify in-flight processing/drain behavior; unset local credentials after testing.
 
-Next: configure your SDK connection options per [Client Setup Guide](client-setup.md) and durable pull consumer binding per [Consumer Guide](consumer-guide.md).
+Next, configure your SDK using [Client Setup](client-setup.md).

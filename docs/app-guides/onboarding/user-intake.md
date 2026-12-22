@@ -1,10 +1,6 @@
 # User & Subject ACL Onboarding Intake
 
-Use these request tables to onboard a new microservice identity, update publish/subscribe or consumer permissions, rotate a static password, or delete a service user. Shared fields use the same Field ID across all User forms (for example, F1 is Account Name, F2 is Service Name, and F6/F7 are always Subject fields).
-
-> **Why Subjects Live Here:** NATS has no standalone Subject object. Subjects are authorized through User ACLs (allow publish/subscribe rules) and, when persistence is needed, captured by a Stream. Core NATS services require Account readiness and approved User access before application acceptance.
->
-> **Ordering Note:** Link the applicable Account, Stream and Consumer requests. SRE verifies Account and applicable Stream/Consumer readiness before activating Application User ACLs, per [Resource Lifecycle](../../platform-guides/resource.md).
+Subjects are authorized through User ACLs and captured by Streams when persistence is required. Link applicable Account, Stream and Consumer requests so SRE can verify readiness before granting access.
 
 ---
 
@@ -22,7 +18,7 @@ Use these request tables to onboard a new microservice identity, update publish/
 | Field ID | Field Name | Input | Guidance & Example |
 | --- | --- | --- | --- |
 | - | Form ID / Action | USR-01 / Create App User | Keep this row so SRE can identify the form type |
-| F1 | Account Name | | Existing or requested NATS Account ID (e.g., PAYMENTS or DEFAULT) |
+| F1 | Account Name | | Existing or requested domain Account ID (e.g., PAYMENTS) |
 | F2 | Service Name | | Lowercase kebab-case service slug (e.g., order-worker). Platform creates order-worker-app-user and checks username, environment key and Secret name uniqueness. |
 | F3 | Technical Contact | | Owner email and team channel (e.g., owner@company.com / #payments-dev) |
 | F4 | Target K8s Workload Namespace | | All workload namespaces where SRE must deliver Secret order-worker-app-auth (user and password keys) |

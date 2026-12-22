@@ -1,6 +1,6 @@
 # Consumer Guide (Platform Standards)
 
-Platform-enforced and recommended patterns for consuming JetStream messages in Phase 1. Consumers are SRE-provisioned declaratively via NACK CRDs ([Consumer Intake](onboarding/consumer-intake.md)) -- **application code binds only to existing named resources**. Use the shared [Resource Lifecycle](../platform-guides/resource.md) and [Consumer Standards](../platform-guides/consumer.md) when requesting or changing delivery settings.
+Bind application code to existing SRE-provisioned durable pull Consumers. Use the following patterns for processing, retries and shutdown.
 
 ---
 
@@ -33,7 +33,7 @@ Platform-enforced and recommended patterns for consuming JetStream messages in P
 - **ACK timeout vs backoff:** `backoff` overrides `ackWait` and controls redelivery on ACK timeout. Plain NAK bypasses this schedule; use a delayed NAK for transient failures when immediate retry would overload a dependency. `maxDeliver` counts total delivery attempts.
 - **Retention:** Limits retention keeps messages independently of ACKs until limits are reached. Workqueue removes acknowledged work and requires disjoint Consumer filters, explicit ACKs and delivery policy `all`. Interest retention requires matching Consumers before publishing if messages must be retained. For replacement or retirement, agree cursor/replay and backlog impact with SRE before deleting a Consumer.
 - **Required ACLs (Provisioned via `CON-01` + `USR-01/02`):** `$JS.API.CONSUMER.MSG.NEXT.<STREAM>.<CONSUMER>`, `$JS.ACK.<STREAM>.<CONSUMER>.>`, and `$JS.API.CONSUMER.INFO.<STREAM>.<CONSUMER>`.
-- **Direct Point Reads:** Require explicit approval in `USR-01/02` (`F8`) and Stream `allowDirect: true` (`STR-01/02`). Use the approved exact Stream API or subject-scoped last-by-subject API. Stream-wide message-get permissions may read messages outside your Consumer's filter. See [User Standards](../platform-guides/user.md).
+- **Direct Point Reads:** Require explicit approval in `USR-01/02` (`F8`) and Stream `allowDirect: true` (`STR-01/02`). Use the approved exact Stream API or subject-scoped last-by-subject API. Stream-wide message-get permissions may read messages outside your Consumer's filter.
 
 ---
 
@@ -175,4 +175,4 @@ while running:
 - On shutdown, stop new pulls, wait for in-flight processing within the application's termination deadline, send ACKs for committed work, then drain the connection. Unfinished/unacknowledged messages can be redelivered. Do not delete the durable when stopping a worker.
 - Monitor processing latency, retry/termination counts, acknowledgment errors, disconnects and last successful processing. Avoid logging credentials or sensitive payloads. Coordinate lag and exhaustion alerts with SRE.
 
-References: [Consumer configuration](https://github.com/nats-io/nats.docs/blob/master/nats-concepts/jetstream/consumers.md), [Go JetStream API](https://pkg.go.dev/github.com/nats-io/nats.go/jetstream), [Java client API](https://github.com/nats-io/nats.java), [Python client API](https://nats-io.github.io/nats.py/modules.html).
+References: [Consumer configuration](https://github.com/nats-io/nats.docs/blob/master/nats-concepts/jetstream/consumers.md), [Go JetStream API](https://pkg.go.dev/github.com/nats-io/nats.go/jetstream).

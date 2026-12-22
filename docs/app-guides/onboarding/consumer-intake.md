@@ -1,11 +1,6 @@
 # Consumer Onboarding Intake
 
-Use these request tables to create, tune, replace, or delete a JetStream Durable Pull Consumer. Shared fields use the same Field ID across all Consumer forms (for example, F2 is Parent Stream Name, F3 is Consumer Name, and F6 is Filter Subject).
-
-> **Phase 1 Consumption Rules:**
-> - **Durable Pull Only:** Push consumers, runtime Ephemeral consumers, and SDK OrderedConsumer are blocked in Phase 1.
-> - **One Consumer Per Worker Pool:** Scale multiple Kubernetes pods of the same microservice against one shared durable Consumer name (never one consumer per pod).
-> - **ACL Sync:** Link USR-01 (new users) or USR-02 (existing users); SRE provisions the Consumer before activating exact pull/ACK/INFO permissions. Review parent retention in [Consumer Standards](../../platform-guides/consumer.md).
+Request one durable pull Consumer per worker pool, shared by its replicas. Link USR-01/02 for exact pull/ACK/INFO access after Consumer readiness. Confirm parent Stream retention and compatible subject filters.
 
 ---
 
@@ -32,7 +27,7 @@ Use these request tables to create, tune, replace, or delete a JetStream Durable
 
 ## 2. Update Mutable or Replace Immutable Consumer (Form ID: CON-02)
 
-Phase 1 treats F6-F8 changes as coordinated replacement. Deleting/recreating a Consumer resets its cursor according to the approved start policy. Stop workers and review ACK floor, pending/in-flight messages, replay, duplicates and retention before replacement. F9-F12 can be tuned in place with SRE review. See [Resource Change Flow](../../platform-guides/resource.md#4-resource-change-flow).
+Phase 1 treats F6-F8 changes as coordinated replacement. Deleting/recreating a Consumer resets its cursor according to the approved start policy. Stop workers and review ACK floor, pending/in-flight messages, replay, duplicates and retention before replacement. F9-F12 can be tuned in place with SRE review.
 
 | Field ID | Field Name | Input | Guidance & Example |
 | --- | --- | --- | --- |

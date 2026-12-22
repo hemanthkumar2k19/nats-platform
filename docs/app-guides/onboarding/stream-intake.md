@@ -1,8 +1,6 @@
 # Stream Onboarding Intake
 
-Use these request tables to create, modify, or delete a JetStream Stream (persistence boundary). Shared fields use the same Field ID across all Stream forms (for example, F1 is Account Name, F2 is Stream Name, and F4 is Captured Subject Filters).
-
-> **Reuse Existing Stream First:** Share an existing compatible Stream in your Account by default and request a new Durable Consumer only when your service requires its own consuming pool (CON-01). Request a new Stream only when your workload requires distinct retention bounds, high-volume isolation, or separate purge/lifecycle blast radius (see [Stream Platform Standards](../../platform-guides/stream.md#12-reuse-vs-create-decision-criteria)). Ensure F4 subjects follow [Subject Design & Platform Standards](../../platform-guides/subject.md).
+Reuse compatible Streams. Request a new Stream for distinct retention, volume isolation or lifecycle boundaries. Use approved subject patterns in F4 as described in the User & Subject ACLs intake.
 
 ---
 
@@ -31,7 +29,7 @@ Use these request tables to create, modify, or delete a JetStream Stream (persis
 
 ## 2. Update Stream (Form ID: STR-02)
 
-Stream Name (F2) and file Storage Type are **immutable** in NATS JetStream. To rename a Stream, submit STR-01 to create a replacement Stream and migrate publishers/consumers at the application level. Tightening limits (F8-F10) can permanently prune messages. Treat retention changes as migrations requiring SRE compatibility and data-impact review. Follow the [Resource Change Flow](../../platform-guides/resource.md#4-resource-change-flow).
+Stream Name (F2) and file Storage Type are **immutable** in NATS JetStream. To rename a Stream, submit STR-01 to create a replacement Stream and migrate publishers/consumers at the application level. Tightening limits (F8-F10) can permanently prune messages. Treat retention changes as migrations requiring SRE compatibility and data-impact review.
 
 | Field ID | Field Name | Input | Guidance & Example |
 | --- | --- | --- | --- |

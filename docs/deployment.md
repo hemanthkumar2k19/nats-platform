@@ -2,7 +2,7 @@
 
 1. Helm Charts (`nats`, `nack`, `nats-surveyor` -- vendored offline under `deploy/k8s/charts/*.tgz` from `https://github.com/nats-io/k8s` and `https://github.com/nats-io/nack`)
 2. Repository structure & baseline YAML overview: [README.md](../README.md)
-3. Phase 1 scope matrix & app onboarding: [Phase 1 vs Phase 2 Scope](scope.md) and [Application Onboarding Guide](app-guides/onboarding/overview.md)
+3. Phase 1 scope matrix & app onboarding: [Phase 1 vs Phase 2 Scope](scope.md) and [Application Onboarding](app-guides/developer-communication.md#4-application-onboarding)
 4. SRE Day-0 install, Day-2 operations, and platform design standards: [Installation Guide](installation.md), [Operations Overview](operations/overview.md), and [Platform Guides Overview](platform-guides/overview.md)
 5. Local KIND testing & full YAML validation: [deploy/local/local_setup.md](../deploy/local/local_setup.md)
 6. Cloud StorageClass recommendations and sizing/limit standards: [docs/notes.md](notes.md), [docs/resources.md](resources.md), and [Platform Guides Overview](platform-guides/overview.md)

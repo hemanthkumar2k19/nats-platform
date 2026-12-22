@@ -13,7 +13,7 @@
 | **Encryption** | Disabled (plaintext `nats://` inside internal VPC boundary) | TLS / mTLS in transit (`cert-manager`) + hardened pod `securityContext` |
 | **Backup & Restore** | Deferred (no scheduled JetStream backup or restore SLA) | Backup & Restore Controller (`BackupPolicy`/`RestoreRequest` CRDs -> encrypted S3/GCS) |
 | **Disaster Recovery (DR)** | Not in scope | Cross-AZ/region cluster rebuild + S3 Backup/Restore Controller |
-| **Application Onboarding** | Jira ticket intake ([Application Onboarding](app-guides/onboarding/overview.md)) | GitOps PR / Self-Service workflow backed by Policy-as-Code & Registry |
+| **Application Onboarding** | Jira ticket intake ([Application Onboarding](app-guides/developer-communication.md#4-application-onboarding)) | GitOps PR / Self-Service workflow backed by Policy-as-Code & Registry |
 | **Platform Validations** | Platform Team manual review against [Platform Guides](platform-guides/overview.md) | Automated CI policy checks + OPA/Kyverno admission gates |
 | **GitOps** | N/A (SRE executes `helm` / `kubectl` manually from Git-tracked repo) | Primary Wave 1 foundation (`ArgoCD` / `Flux` syncing Helm, NACK & Security CRDs) |
 | **Self-Service** | Not available | Self-service PR / Portal within Catalog & Policy-as-Code guardrails |

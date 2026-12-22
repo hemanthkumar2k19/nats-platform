@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-22
+
+### Documentation
+- Documented copying the existing DEFAULT application Secret into an approved workload namespace, with namespace selection and matching Client Setup guidance.
+- Simplified developer navigation to connect, configure the SDK, test, onboard and accept. Removed quick-access and repeated standards links, retaining subject standards at request preparation and the shared resource lifecycle for onboarding.
+- Consolidated the Application Overview and Application Onboarding overview into [Developer Communication](app-guides/developer-communication.md), retaining the task-specific guides and intake forms. Updated repository links to the consolidated entry point.
+- Simplified Application Guide navigation and removed repeated onboarding and connectivity guidance. Clarified that teams obtain approved raw DEFAULT credentials from SRE and create the workload Secret in their application namespace.
+- Promoted the temporary developer communication draft to [Developer Communication](app-guides/developer-communication.md), the Application Team entry point for connectivity, approved default smoke tests, onboarding, guide navigation and application readiness. Updated the Application Guides, README and Platform overview to direct teams to this entry point and clarify workload network access and DEFAULT usage.
+
 ## 2026-12-21
 
 ### Changed
@@ -11,7 +20,7 @@
 ## 2026-12-20
 
 ### Documentation
-- Aligned all nine [Application Guides](app-guides/overview.md) with the shared resource lifecycle and Platform/SRE standards, preserving intake Form IDs, Field IDs and SDK pins. Corrected onboarding and retirement coordination, retention and cursor-reset rules, exact ACL bindings, workload Secret delivery, connection readiness, publish acknowledgments, explicit Consumer binding, delayed retry and graceful shutdown guidance. Added local acceptance checks and application troubleshooting.
+- Aligned all nine [Application Guides](app-guides/developer-communication.md) with the shared resource lifecycle and Platform/SRE standards, preserving intake Form IDs, Field IDs and SDK pins. Corrected onboarding and retirement coordination, retention and cursor-reset rules, exact ACL bindings, workload Secret delivery, connection readiness, publish acknowledgments, explicit Consumer binding, delayed retry and graceful shutdown guidance. Added local acceptance checks and application troubleshooting.
 
 ## 2026-12-18
 
@@ -34,7 +43,7 @@
 ## 2026-12-15
 
 ### Added
-- Added `4` compact, Phase-1-aligned Application Developer Guides under `docs/app-guides/` ([overview.md](app-guides/overview.md), [local-setup.md](app-guides/local-setup.md), [client-setup.md](app-guides/client-setup.md), [consumer-guide.md](app-guides/consumer-guide.md)) distilled from `old-version-docs/developer-docs/` with pinned SDK versions aligned to `nats:2.15.3-alpine` (`nats.go` `v1.55.0`, `jnats` `2.27.0`, `nats-py` `2.17.0`), platform-enforced client/auth options, and Durable Pull Consumer standards, linked from `app-guides/onboarding/overview.md` and `platform-guides/overview.md`.
+- Added `4` compact, Phase-1-aligned Application Developer Guides under `docs/app-guides/` (overview, [local-setup.md](app-guides/local-setup.md), [client-setup.md](app-guides/client-setup.md), [consumer-guide.md](app-guides/consumer-guide.md)) distilled from `old-version-docs/developer-docs/` with pinned SDK versions aligned to `nats:2.15.3-alpine` (`nats.go` `v1.55.0`, `jnats` `2.27.0`, `nats-py` `2.17.0`), platform-enforced client/auth options, and Durable Pull Consumer standards, linked from the onboarding and Platform overviews.
 - Created dedicated [docs/platform-guides/subject.md](platform-guides/subject.md) as the single unified Subject Design & Platform Standards guide for both Application Teams and Platform SRE (`1..5` layout combining `<domain>.<entity>.<action>[.<detail>][.v<major>]` hierarchy, wildcard scoping, versioning policy, anti-patterns, compliant/non-compliant examples, and onboarding enforcement matrix from `old-version-docs/subject-guide.md`) and cross-referenced it across `user.md`, `stream.md`, `consumer.md`, and `docs/app-guides/onboarding/`.
 - Standardized the full Application Onboarding suite under `docs/app-guides/onboarding/` (`overview.md`, `account-intake.md`, `user-intake.md`, `stream-intake.md`, `consumer-intake.md`) as Confluence-ready pure Markdown tables (`0` backticks, `0` code fences, tool-agnostic) with Form IDs (`ACC-01..03`, `USR-01..04`, `STR-01..03`, `CON-01..03`) and persistent per-resource Field IDs (`F1..`).
 - Added 1-to-1 SRE Form-to-YAML/CRD translation matrices in `docs/platform-guides/{account,subject,user,stream,consumer}.md` with separated `Target File / Artifact` and `Target Field / Key` columns connecting every onboarding form field (`F1..`) directly to `nats-values.yaml`, Kubernetes Secrets, and NACK CRDs (`Account`, `Stream`, `Consumer`).

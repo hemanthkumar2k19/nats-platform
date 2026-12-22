@@ -1,6 +1,6 @@
 # NATS Subject Design & Platform Standards
 
-Single authoritative guide for **Application Teams** (designing messaging contracts) and **Platform SRE** (validating and enforcing subjects across User ACLs, Streams, and Consumers). Having one shared standard prevents contract drift between app code and broker enforcement ([Application Onboarding](../app-guides/onboarding/overview.md)).
+Single authoritative guide for **Application Teams** (designing messaging contracts) and **Platform SRE** (validating and enforcing subjects across User ACLs, Streams, and Consumers). Having one shared standard prevents contract drift between app code and broker enforcement.
 
 > **No Standalone Subject CRD:** NATS subjects have no standalone CRD; they are enforced via [User Standards](user.md), [Stream Standards](stream.md), and [Consumer Standards](consumer.md).
 

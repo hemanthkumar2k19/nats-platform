@@ -4,6 +4,7 @@ Standard Helm values and Kubernetes manifests for running a 3-node **NATS JetStr
 
 - Target audience: **SRE and Platform Teams** managing deployment manifests and baseline tenant defaults.
 - Operational procedures (installation, upgrades, node scaling, server maintenance, monitoring alerts, and user onboarding) are maintained in the dedicated SRE operations and platform guides.
+- Application Teams should start with [Developer Communication](docs/app-guides/developer-communication.md) for connection prerequisites, Dev smoke tests, onboarding and developer guide navigation.
 
 ---
 

@@ -1,8 +1,6 @@
 # Account Onboarding Intake
 
-Use these request tables to submit a new NATS Account request, quota update, or Account deletion. Shared fields use the same Field ID across all Account forms (for example, F1 is always Account / Domain Name, and F4-F6 are always JetStream quota fields).
-
-> **When to Raise This Request:** An Account is an isolated tenant boundary for JetStream resource budgets (storage, stream count, and consumer count), not a per-microservice container. If your service runs under an existing domain Account or the DEFAULT sandbox, skip Account creation and identify applicable Stream, Consumer and User requests in the [Onboarding Guide](overview.md). SRE checks the existing Account readiness.
+Request an Account when a new tenant needs independent isolation or quotas. Reuse approved existing Accounts when compatible. DEFAULT is reserved for approved Dev smoke tests.
 
 ---
 
@@ -27,7 +25,7 @@ Copy this table into your request ticket and complete the Input column:
 
 ## 2. Update Account Quota (Form ID: ACC-02)
 
-Use this form to increase or decrease Account limits. Coordinate child Stream/Consumer commitments and actual usage before reducing a quota; increase parent quota before increasing child limits. See the [Resource Change Flow](../../platform-guides/resource.md#4-resource-change-flow).
+Coordinate child Stream/Consumer commitments and actual usage before reducing a quota. Increase parent quota before increasing child limits.
 
 | Field ID | Field Name | Input | Guidance & Example |
 | --- | --- | --- | --- |
@@ -43,7 +41,7 @@ Use this form to increase or decrease Account limits. Coordinate child Stream/Co
 
 ## 3. Delete Account (Form ID: ACC-03)
 
-For full Account retirement, follow [Resource Decommissioning](../../platform-guides/resource.md#5-resource-decommissioning). Coordinate all affected workload owners, revoke obsolete application access and retire Consumers before Streams. SRE retains Platform User credentials until NACK cleanup completes. DEFAULT remains reserved for smoke tests.
+Coordinate all affected workload owners, revoke obsolete application access and retire Consumers before Streams. SRE retains Platform User credentials until NACK cleanup completes. DEFAULT remains reserved for smoke tests.
 
 | Field ID | Field Name | Input | Guidance & Example |
 | --- | --- | --- | --- |

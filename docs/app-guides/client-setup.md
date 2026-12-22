@@ -33,21 +33,14 @@ pip install nats-py==2.17.0
 
 ## 2. Endpoints & Authentication Contract
 
-### Approved Connection URLs
-
-| Workload Location | `NATS_SERVERS` Value | Notes |
-| --- | --- | --- |
-| Outside Kubernetes cluster (private App VPC subnet) | `nats://<nats-client-nlb>:4222` | Internal L4 NLB endpoint provided by SRE in `USR-01` handoff |
-| Same K8s cluster (cross-namespace) | `nats://nats-svc.nats.svc.cluster.local:4222` | Internal ClusterIP Service |
-| Local laptop testing | `nats://127.0.0.1:4222` | See [Local Setup Guide](local-setup.md) |
-
-- **`noAdvertise: true` Is Active:** Brokers do not advertise internal pod IPs. Configure only the single NLB or Service DNS URL above; the Service or NLB selects an available backend on reconnect. In-flight operations can fail or have an uncertain outcome; applications must handle timeouts and retries.
+Use the single approved Service DNS or internal NLB URL from SRE as `NATS_SERVERS` (local testing uses `nats://127.0.0.1:4222`). With `noAdvertise: true`, the Service or NLB selects the backend on reconnect. Handle uncertain in-flight operations using timeouts and safe retries.
 
 ### Phase 1 Authentication & Secret Mounting
 
 - **Static Username/Password Only:** TLS/mTLS, Tokens, NKeys, and `.creds` JWT files are disabled/deferred in Phase 1.
-- **Kubernetes Secret Mount:** SRE provisions Secret `<service>-app-auth` (`keys: user, password`) directly in your workload namespace (`USR-01 F4`). Inject both via `env.valueFrom.secretKeyRef` into `NATS_AUTH_USER` and `NATS_AUTH_PASSWORD`.
-- **Reply Inboxes:** Use the inbox prefix agreed with SRE if your SDK supports configurable inbox prefixes. The prefix and the broker subscribe ACL must match; responders need approved requester inbox publish permissions. DEFAULT uses `_INBOX.>` for smoke tests. For confidentiality between teams, use separate Accounts as described in [User Standards](../platform-guides/user.md).
+- **Kubernetes Secrets:** For approved DEFAULT tests, use the `default-app-auth` Secret copied from namespace `nats` to your workload namespace. For onboarded users, SRE delivers `<service>-app-auth` in the approved namespace (`USR-01 F4`). Both use keys `user` and `password`.
+- **External Workloads:** Agree the approved secure credential delivery and rotation mechanism with SRE for services running outside Kubernetes.
+- **Reply Inboxes:** Match the approved inbox prefix and broker ACL. Responders need scoped requester inbox publish permissions. DEFAULT uses `_INBOX.>` for smoke tests. Use separate Accounts for confidentiality between teams.
 - **Password Rotation (`USR-03`):** Because Phase 1 injects broker passwords via StatefulSet env vars, rotating a password requires SRE to patch Secrets + roll `sts/nats`, followed by restarting affected workload pods to pick up the updated Secret. Agree the reconnect/outage window with SRE and stop affected workloads if required. Resume after SRE confirms broker convergence. Verify new login and application behavior; SRE verifies old credential rejection.
 
 ---
@@ -74,14 +67,14 @@ env:
     value: order-worker-fulfillment
 ```
 
-The last two entries apply to a consuming workload. Do not put credentials in source code, request tickets or logs.
+For DEFAULT tests, substitute `default-app-auth`, `DEFAULT_STREAM` and `default-consumer`. Set the Stream name for JetStream and the Consumer name when consuming. Keep credentials out of source, tickets and logs.
 
 ## 3. Platform Client Requirements & Recommended Options
 
 | Option / Env Var | Requirement | Phase 1 Value | Why Platform Requires / Recommends This |
 | --- | --- | --- | --- |
 | `Servers` (`NATS_SERVERS`) | **Required** | Single NLB / `nats-svc` `:4222` URL | Matches `noAdvertise: true`; avoids unreachable pod IPs |
-| `User` / `Password` (`NATS_AUTH_*`) | **Required** | From Secret `<service>-app-auth` | Only supported Phase 1 AuthN mechanism |
+| `User` / `Password` (`NATS_AUTH_*`) | **Required on shared clusters** | Workload Secret (`user`, `password`) | Only supported Phase 1 AuthN mechanism |
 | `TLS` | **Required Off** | Disabled (plaintext `nats://`) | Plaintext VPC boundary in Phase 1 (app-encrypt any PII/PCI) |
 | `AllowReconnect` | **Required** | `true` | Required for LDM and staged broker maintenance; verify application recovery |
 | `MaxReconnect` | **Recommended** | `-1` (unlimited) | Keeps reconnect attempts running after transient disconnects; authentication failures may still require intervention |
@@ -236,4 +229,4 @@ The event ID must identify the same logical message across retries; deduplicatio
 
 References: [Go client API](https://pkg.go.dev/github.com/nats-io/nats.go), [Java client API](https://github.com/nats-io/nats.java), [Python client API](https://nats-io.github.io/nats.py/modules.html).
 
-Next: configure your durable pull consumption rules via [Consumer Guide](consumer-guide.md).
+Next, JetStream consuming workloads follow the [Consumer Guide](consumer-guide.md).
