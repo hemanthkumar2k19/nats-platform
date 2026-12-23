@@ -134,7 +134,10 @@ stream_name = os.environ["NATS_STREAM_NAME"]
 consumer_name = os.environ["NATS_CONSUMER_NAME"]
 # Check existence once at startup, then bind without creating resources.
 await js.consumer_info(stream_name, consumer_name)
-sub = await js.pull_subscribe_bind(stream=stream_name, durable=consumer_name)
+sub = await js.pull_subscribe_bind(
+    stream=stream_name, durable=consumer_name,
+    inbox_prefix=(os.environ["NATS_INBOX_PREFIX"] + ".").encode(),
+)
 while running:
     try:
         msgs = await sub.fetch(batch=10, timeout=2.0)

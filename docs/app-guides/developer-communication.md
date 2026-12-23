@@ -10,15 +10,18 @@ Confirm the environment and network access with SRE.
 | --- | --- |
 | Same EKS cluster, including different namespaces/subnets | `nats://nats-svc.nats.svc.cluster.local:4222` (requires Service DNS and TCP access; use the actual cluster DNS domain) |
 | Different cluster or outside Kubernetes | SRE-provided internal NLB URL on port 4222, if enabled and reachable |
-| Local development | `nats://127.0.0.1:4222` (follow [Local Setup](local-setup.md)) |
+| Local development | `nats://127.0.0.1:4222` (follow [Local Setup](local-setup.md) for KIND or standalone) |
 
 Use plaintext `nats://` over approved private networks with username/password authentication. Encrypt sensitive or regulated payloads in the application.
 
-## 2. Try the Dev Defaults
+## 2. Client Integration & Dev Defaults
 
-Ask SRE to confirm resource readiness and approve a test window. The `default-app-auth` Secret already exists in namespace `nats`. With approved access to read it and create Secrets in your application namespace, copy it using `kubectl` and `jq`:
+Follow [Client Setup](client-setup.md) for the common KIND and shared Dev SDK configuration, DEFAULT resource profile, permissions and integration checks. When moving to shared Dev, use its endpoint, credentials, approved subjects and resource identifiers. The SDK code stays the same. Consuming workloads continue to Consumer Guide from Client Setup.
+
+For shared Dev DEFAULT smoke tests, ask SRE to confirm resource readiness and approve a test window. The `default-app-auth` Secret already exists in namespace `nats`. With approved access to read it and create Secrets in your application namespace, copy it using `kubectl` and `jq`:
 
 ```bash
+kubectl config current-context # Confirm the intended Dev cluster
 export APP_NAMESPACE=my-app # Replace with your application namespace
 
 kubectl get secret default-app-auth -n nats -o json \
@@ -26,20 +29,9 @@ kubectl get secret default-app-auth -n nats -o json \
   | kubectl create -n "$APP_NAMESPACE" -f -
 ```
 
-If access is unavailable, ask SRE to assist. For external workloads, agree secure credential delivery with SRE. Keep credentials out of source, tickets and logs.
+If access is unavailable or the Secret already exists, ask SRE to assist or verify the existing copy. For external workloads, agree secure credential delivery with SRE. Keep credentials out of source, tickets and logs.
 
-| Resource | Value |
-| --- | --- |
-| Account / User | `DEFAULT` / `default-app-user` |
-| Stream / Subjects | `DEFAULT_STREAM` / `default.*` |
-| JetStream test subject | `default.events` |
-| Durable pull Consumer | `default-consumer` (filter `default.events`) |
-| Stream limits | File, R=3, limits retention, discard old; 72h / 10,000 messages / 256 MiB |
-| Consumer settings | Deliver all, explicit ACK, 30s ACK wait, 5 delivery attempts |
-
-Follow [Client Setup](client-setup.md) to configure the SDK with the endpoint, Secret and resource names above. The client guide leads to Consumer Guide for JetStream consumption.
-
-Use synthetic data only. For Core NATS, test pub/sub or request/reply on `default.verify.ping` (outside the Stream filter). For JetStream, verify PubAck on `default.events` and pull/ACK if consuming. Agree exclusive use of the shared durable and check its backlog with SRE before pulling. Workers sharing it compete for messages and advance the same cursor. Stop test workloads and coordinate cleanup/access removal with SRE.
+Use synthetic data only, and follow the Client Setup acceptance checks. Agree exclusive use of the shared durable and verify its backlog with SRE before pulling. Stop test workloads and coordinate cleanup/access removal with SRE.
 
 ## 3. Platform Capabilities
 

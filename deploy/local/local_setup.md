@@ -11,11 +11,12 @@ Complete local testing guide using a 4-node **KIND** (Kubernetes in Docker) clus
 - `kubectl`
 - `helm` (`v3+`)
 - `nats` CLI (tested with `0.5.1`)
+- `jq` (for verification scripts)
 
 Example install on macOS:
 
 ```bash
-brew install kind kubectl helm nats-io/nats-tools/nats
+brew install kind kubectl helm jq nats-io/nats-tools/nats
 ```
 
 ---
@@ -32,6 +33,7 @@ Create the cluster and verify nodes and StorageClass:
 kind create cluster --config deploy/local/kind-config.yaml
 kubectl get nodes -o wide
 kubectl get storageclass
+kubectl config current-context # Must be kind-nats-local
 ```
 
 ---
@@ -118,6 +120,57 @@ helm upgrade --install nats-surveyor ./deploy/k8s/charts/surveyor-0.20.12.tgz \
   --wait
 ```
 
+### 4.4 Effective DEFAULT Configuration (KIND and Shared Dev)
+
+KIND uses the same base NATS values and NACK manifests as shared Dev. The local overlay changes infrastructure sizing and exposure. The rendered `nats.conf` differs only in the DEFAULT account `max_file` and the server `max_file_store`; all three users, their complete ACLs and the DEFAULT resource definitions are inherited.
+
+| Setting | KIND | Shared Dev |
+| --- | --- | --- |
+| NATS / NACK | 2.15.3 / 0.25.0 | Same |
+| Brokers / Stream replicas | 3 / 3 | Same |
+| Client endpoint (from host) | `nats://127.0.0.1:4222` | SRE-provided internal NLB, if enabled |
+| Client endpoint (from pods) | `nats://nats-svc.nats.svc.cluster.local:4222` | Same (actual cluster DNS domain) |
+| Auth / TLS | Static username/password / disabled | Same |
+| PVC / JetStream file store per broker | 2Gi / 1Gi | 300Gi / 210Gi |
+| DEFAULT account `max_file` | 1536MB | 180GB |
+| DEFAULT account remaining limits | `max_memory: 0`, 10 Streams, 50 Consumers per Stream | Same |
+| DEFAULT Stream / Consumer settings | Below | Same |
+
+| NACK resource | CR name | Effective baseline |
+| --- | --- | --- |
+| Account | `default-account` | `DEFAULT`; connects as `default-platform-user` using `default-platform-auth` (`user`, `password`) at `nats://nats-svc:4222` |
+| Stream | `default-stream` | `DEFAULT_STREAM`; `default.*`; file, R=3, limits retention, discard old, 72h, 10,000 messages, 256MiB; direct reads disabled |
+| Consumer | `default-consumer` | `default-consumer` on `DEFAULT_STREAM`; filter `default.events`, durable pull, deliver all, explicit ACK, 30s ACK wait, 5 total delivery attempts |
+
+All CRs reside in `nats`. NACK reconciles Stream and Consumer resources through the Account CR. Application code uses the NATS names and the application credential from `default-app-auth` (`user`, `password`).
+
+#### Three-tier authentication and ACLs
+
+| User | Account | Role |
+| --- | --- | --- |
+| `sys-user` | `$SYS` | System operations and monitoring; no explicit subject restrictions within `$SYS` |
+| `default-platform-user` | `DEFAULT` | NACK reconciliation and tenant resource administration |
+| `default-app-user` | `DEFAULT` | Application data plane and approved named resource APIs |
+
+Inspect the complete effective configuration (including every allow and deny pattern) from the deployed ConfigMap:
+
+```bash
+kubectl --context kind-nats-local -n nats get configmap nats-config \
+  -o jsonpath='{.data.nats\.conf}'
+```
+
+| Application capability | Exact allowed subject / API |
+| --- | --- |
+| Publish and subscribe | `default.>` |
+| Publish and subscribe to reply inboxes | `_INBOX.>` (DEFAULT sandbox only) |
+| Stream info | `$JS.API.STREAM.INFO.DEFAULT_STREAM` |
+| Stored message get | `$JS.API.STREAM.MSG.GET.DEFAULT_STREAM` |
+| Consumer info | `$JS.API.CONSUMER.INFO.DEFAULT_STREAM.default-consumer` |
+| Pull | `$JS.API.CONSUMER.MSG.NEXT.DEFAULT_STREAM.default-consumer` |
+| ACK / NAK / progress / termination | `$JS.ACK.DEFAULT_STREAM.default-consumer.>` |
+
+All unlisted application subjects are denied by the allow lists. Explicit deny rules also cover Stream/Consumer management and discovery, purge/delete, snapshot/restore, leader/peer operations, account and server APIs, and `$SYS.>`. Platform User grants permit tenant management, with explicit denies for account purge, individual message deletion, meta/server APIs and `$SYS.>`. The ConfigMap above is the complete reference for exact patterns and password environment references.
+
 ---
 
 ## 5. Verify Cluster, 3-Tier SBAC Auth & Failover
@@ -158,20 +211,26 @@ nats --context nats-default-platform-user-ctx consumer info DEFAULT_STREAM defau
 ```
 
 ### 5.3 AuthN / AuthZ Checks (3-Tier SBAC)
+
+Run the existing repository verification scripts on an isolated disposable KIND cluster from the repository root. Confirm context `kind-nats-local`, use the local passwords exported in Section 3, and stop other test workloads. The default Consumer must have no pending messages, active pulls or outstanding ACKs before the application verification.
+
 ```bash
-# 1. Application User allowed data plane: publish and pull from default-consumer
-nats --context nats-default-app-user-ctx pub default.events '{"eventId":"evt-100","status":"ok"}' --jetstream
-nats --context nats-default-app-user-ctx consumer next DEFAULT_STREAM default-consumer --count 1 --ack --wait 5s
+export NATS_SERVER=nats://127.0.0.1:4222
+export NATS_REPLICAS=3
+export NATS_STREAM_NAME=DEFAULT_STREAM
+export NATS_CONSUMER_NAME=default-consumer
+export NATS_EVENT_SUBJECT=default.events
+sh scripts/verify-sys-access.sh
+NATS_VERIFY_DISPOSABLE=1 sh scripts/verify-platform-access.sh
+NATS_VERIFY_DISPOSABLE=1 sh scripts/verify-app-access.sh
+```
 
-# 2. Application User denied admin/foreign subjects: must fail with Permissions Violation
-nats --context nats-default-app-user-ctx stream ls
-nats --context nats-default-app-user-ctx pub audit.restricted "blocked"
+These verify system isolation, temporary platform resource lifecycle, application request/reply, PubAck/deduplication, stored/pulled payload, ACK progress and representative denied APIs. Require all checks to pass. The application test advances the default durable cursor and retains its synthetic message under limits retention.
 
-# 3. Platform User denied $SYS / cluster-meta subjects: must fail with Permissions Violation
-nats --context nats-default-platform-user-ctx req '$SYS.REQ.SERVER.PING' ""
+Also verify a connection with incorrect credentials fails with an authorization error:
 
-# 4. Unauthenticated publish: must fail with Authorization Violation
-nats --server nats://127.0.0.1:4222 pub default.events "blocked"
+```bash
+nats --server nats://127.0.0.1:4222 --user invalid-test-user --password invalid-test-password rtt 1 --timeout 3s
 ```
 
 ### 5.4 Pod Failover Check (R=3 Quorum)

@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-23
+
+### Documentation
+- Documented KIND and shared Dev configuration parity, DEFAULT NACK resources and effective ACL inspection, and existing three-tier verification scripts. Unified application environment variables, SDK integration, publishing and acceptance guidance across Local Setup, Client Setup and Developer Communication.
+
 ## 2026-12-22
 
 ### Documentation

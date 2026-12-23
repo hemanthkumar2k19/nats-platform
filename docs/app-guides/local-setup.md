@@ -58,19 +58,15 @@ Once running, connect your app locally using the provisioned `default-app-user` 
 ```bash
 export NATS_SERVERS="nats://127.0.0.1:4222"
 export NATS_AUTH_USER="default-app-user"
-export NATS_AUTH_PASSWORD=$(kubectl get secret default-app-auth -n nats -o jsonpath='{.data.password}' | base64 -d)
+export NATS_AUTH_PASSWORD=$(kubectl --context kind-nats-local get secret default-app-auth -n nats -o jsonpath='{.data.password}' | base64 -d)
+export NATS_CLIENT_NAME="local-app"
+export NATS_INBOX_PREFIX="_INBOX"
+export NATS_CORE_SUBJECT="default.verify.ping"
+export NATS_EVENT_SUBJECT="default.events"
 export NATS_STREAM_NAME="DEFAULT_STREAM"
 export NATS_CONSUMER_NAME="default-consumer"
 ```
 
 KIND uses a smaller storage and compute budget, local NodePorts and a single local Docker host. It validates broker failover and ACL behavior without reproducing managed-cloud AZ, EBS or NLB behavior. Before starting the app, confirm SRE-style setup has completed and all default CRs report Ready. Use the local default credentials only for this cluster.
 
-### Local acceptance checks
-
-- Publish on `default.events` using the approved app identity; confirm JetStream PubAck and pull/ACK using `DEFAULT_STREAM` / `default-consumer`. Use a dedicated test run and synthetic messages.
-- Confirm denied administrative calls and foreign subjects using the application identity in KIND.
-- Exercise one broker restart via the linked local setup, then verify reconnect, delivery progress, duplicate handling and synchronized replicas before further maintenance.
-- Test an unavailable endpoint, missing durable or invalid credential and verify the application becomes unready without creating resources.
-- Stop the application and verify in-flight processing/drain behavior; unset local credentials after testing.
-
-Next, configure your SDK using [Client Setup](client-setup.md).
+Next, configure your SDK and run the integration acceptance checks in [Client Setup](client-setup.md). Unset local credentials when finished.

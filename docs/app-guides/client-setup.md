@@ -1,6 +1,6 @@
 # Client Setup Guide
 
-Platform endpoints, authentication, SDK versions, and application connection requirements for services connecting to the Phase 1 NATS cluster (`nats:2.15.3-alpine`).
+Common application integration contract for KIND and shared Dev (`nats:2.15.3-alpine`, NACK `0.25.0`). Use the same SDK code in both environments with environment-specific configuration.
 
 ---
 
@@ -33,19 +33,43 @@ pip install nats-py==2.17.0
 
 ## 2. Endpoints & Authentication Contract
 
-Use the single approved Service DNS or internal NLB URL from SRE as `NATS_SERVERS` (local testing uses `nats://127.0.0.1:4222`). With `noAdvertise: true`, the Service or NLB selects the backend on reconnect. Handle uncertain in-flight operations using timeouts and safe retries.
+| Configuration | KIND DEFAULT | Shared Dev |
+| --- | --- | --- |
+| `NATS_SERVERS` | `nats://127.0.0.1:4222` from host | `nats://nats-svc.nats.svc.cluster.local:4222` from pods, or approved internal NLB |
+| `NATS_AUTH_USER` / `NATS_AUTH_PASSWORD` | Local `default-app-auth` Secret | Approved DEFAULT or service-specific workload Secret |
+| `NATS_CORE_SUBJECT` | `default.verify.ping` | Approved concrete Core subject |
+| `NATS_EVENT_SUBJECT` | `default.events` | Approved JetStream publish subject |
+| `NATS_STREAM_NAME` | `DEFAULT_STREAM` | Assigned Stream name |
+| `NATS_CONSUMER_NAME` | `default-consumer` | Assigned durable name |
+| `NATS_INBOX_PREFIX` | `_INBOX` | Approved concrete reply inbox prefix (DEFAULT: `_INBOX`) |
+| `NATS_CLIENT_NAME` | Service/instance identifier | Service/pod identifier |
+
+For pods in either cluster, use the Service DNS with the actual cluster domain. KIND and shared Dev both have three brokers, R=3 Streams and `noAdvertise: true`. The Service or NLB selects a backend on reconnect. KIND has smaller storage and compute limits. Standalone local tests use the loopback endpoint, R=1 fixtures and omit the SDK username/password options.
+
+### DEFAULT resource and permission profile
+
+| Provisioned resource | Application contract |
+| --- | --- |
+| Account `DEFAULT` (`default-account` CR) | `sys-user` handles system operations; `default-platform-user` manages tenant resources via NACK; application uses only `default-app-user` |
+| Stream `DEFAULT_STREAM` (`default-stream` CR) | `default.*`; file, R=3, limits retention, discard old; 72h / 10,000 messages / 256MiB |
+| Consumer `default-consumer` | Named durable pull on `DEFAULT_STREAM`; filter `default.events`; deliver all, explicit ACK, 30s ACK wait, 5 total delivery attempts |
+| Publish/subscribe | `default.>` and `_INBOX.>` (sandbox); Core test subject `default.verify.ping` is outside `default.*` |
+| Stream APIs | `$JS.API.STREAM.INFO.DEFAULT_STREAM`, `$JS.API.STREAM.MSG.GET.DEFAULT_STREAM` |
+| Consumer APIs | `$JS.API.CONSUMER.INFO.DEFAULT_STREAM.default-consumer`, `$JS.API.CONSUMER.MSG.NEXT.DEFAULT_STREAM.default-consumer`, `$JS.ACK.DEFAULT_STREAM.default-consumer.>` |
+
+Admin APIs, resource discovery, foreign subjects and `$SYS.>` are denied to application users. DEFAULT permits whole-Stream message-get for commissioning. Direct reads are disabled. Ongoing services use their assigned Account, subjects, named bindings and approved point-read permissions. NACK manages resources under the Platform User. Application startup binds to existing resources after SRE confirms readiness.
 
 ### Phase 1 Authentication & Secret Mounting
 
 - **Static Username/Password Only:** TLS/mTLS, Tokens, NKeys, and `.creds` JWT files are disabled/deferred in Phase 1.
 - **Kubernetes Secrets:** For approved DEFAULT tests, use the `default-app-auth` Secret copied from namespace `nats` to your workload namespace. For onboarded users, SRE delivers `<service>-app-auth` in the approved namespace (`USR-01 F4`). Both use keys `user` and `password`.
 - **External Workloads:** Agree the approved secure credential delivery and rotation mechanism with SRE for services running outside Kubernetes.
-- **Reply Inboxes:** Match the approved inbox prefix and broker ACL. Responders need scoped requester inbox publish permissions. DEFAULT uses `_INBOX.>` for smoke tests. Use separate Accounts for confidentiality between teams.
+- **Reply Inboxes:** Set `NATS_INBOX_PREFIX` to the approved concrete prefix without wildcards or a trailing dot. The ACL must allow subscription to `<prefix>.>` for request replies, PubAcks and pulls. Responders need scoped requester inbox publish permissions. DEFAULT uses `_INBOX.>` for smoke tests. Use separate Accounts for confidentiality between teams.
 - **Password Rotation (`USR-03`):** Because Phase 1 injects broker passwords via StatefulSet env vars, rotating a password requires SRE to patch Secrets + roll `sts/nats`, followed by restarting affected workload pods to pick up the updated Secret. Agree the reconnect/outage window with SRE and stop affected workloads if required. Resume after SRE confirms broker convergence. Verify new login and application behavior; SRE verifies old credential rejection.
 
 ---
 
-Example workload container configuration (use the actual handoff values and namespace):
+Example workload container configuration for the DEFAULT profile (replace with handed-off values for ongoing services):
 
 ```yaml
 env:
@@ -54,20 +78,30 @@ env:
   - name: NATS_AUTH_USER
     valueFrom:
       secretKeyRef:
-        name: order-worker-app-auth
+        name: default-app-auth
         key: user
   - name: NATS_AUTH_PASSWORD
     valueFrom:
       secretKeyRef:
-        name: order-worker-app-auth
+        name: default-app-auth
         key: password
+  - name: NATS_CLIENT_NAME
+    valueFrom:
+      fieldRef:
+        fieldPath: metadata.name
+  - name: NATS_INBOX_PREFIX
+    value: "_INBOX"
+  - name: NATS_CORE_SUBJECT
+    value: default.verify.ping
+  - name: NATS_EVENT_SUBJECT
+    value: default.events
   - name: NATS_STREAM_NAME
-    value: PAYMENTS_ORDERS
+    value: DEFAULT_STREAM
   - name: NATS_CONSUMER_NAME
-    value: order-worker-fulfillment
+    value: default-consumer
 ```
 
-For DEFAULT tests, substitute `default-app-auth`, `DEFAULT_STREAM` and `default-consumer`. Set the Stream name for JetStream and the Consumer name when consuming. Keep credentials out of source, tickets and logs.
+Set only the resource identifiers and subjects required by the service. For authenticated environments, validate required configuration before connecting; keep credentials out of source, tickets and logs.
 
 ## 3. Platform Client Requirements & Recommended Options
 
@@ -92,7 +126,7 @@ Keep readiness false until the connection and applicable named resource bindings
 
 ## 4. Short Production Connection Snippets
 
-These are fragments for a service with imports, configuration and shutdown hooks supplied by the application. Validate the runtime against the pinned SDK's published module/build metadata. SDK options differ by language.
+These authenticated fragments apply to both KIND and shared Dev, with imports, validated environment configuration and shutdown hooks supplied by the application. Use the approved inbox prefix in all SDKs. For the unauthenticated standalone sandbox only, omit credential options. Validate runtime compatibility against the pinned SDK's published metadata.
 
 ### Go (`nats.go` `v1.55.0`)
 
@@ -100,6 +134,7 @@ These are fragments for a service with imports, configuration and shutdown hooks
 opts := []nats.Option{
 	nats.Name(os.Getenv("NATS_CLIENT_NAME")),
 	nats.UserInfo(os.Getenv("NATS_AUTH_USER"), os.Getenv("NATS_AUTH_PASSWORD")),
+	nats.CustomInboxPrefix(os.Getenv("NATS_INBOX_PREFIX")),
 	nats.Timeout(5 * time.Second),
 	nats.MaxReconnects(-1),
 	nats.ReconnectWait(2 * time.Second),
@@ -128,6 +163,7 @@ Options opts = Options.builder()
     .server(System.getenv("NATS_SERVERS"))
     .connectionName(System.getenv("NATS_CLIENT_NAME"))
     .userInfo(System.getenv("NATS_AUTH_USER"), System.getenv("NATS_AUTH_PASSWORD"))
+    .inboxPrefix(System.getenv("NATS_INBOX_PREFIX"))
     .connectionTimeout(Duration.ofSeconds(5))
     .maxReconnects(-1)
     .reconnectWait(Duration.ofSeconds(2))
@@ -171,6 +207,7 @@ nc = await nats.connect(
     name=os.environ.get("NATS_CLIENT_NAME", "app-service"),
     user=os.environ["NATS_AUTH_USER"],
     password=os.environ["NATS_AUTH_PASSWORD"],
+    inbox_prefix=os.environ["NATS_INBOX_PREFIX"].encode(),
     connect_timeout=5,
     allow_reconnect=True,
     max_reconnect_attempts=-1,
@@ -189,7 +226,9 @@ nc = await nats.connect(
 
 ## 5. Publishing and Request/Reply
 
-Use approved concrete subjects. The following Go fragments assume `nc` is ready, `subject` is approved and `payload` is within the server and Stream limits.
+Use `NATS_CORE_SUBJECT` for Core messaging and `NATS_EVENT_SUBJECT` for JetStream publishing. The fragments assume a ready connection, approved `subject`, a byte payload within limits and a stable application event ID. Use the approved queue group for competing Core workers. Responders subscribe to the request subject and publish to its reply inbox.
+
+### Go
 
 ```go
 // Core NATS: flush confirms protocol processing, not subscriber receipt.
@@ -207,7 +246,8 @@ if err != nil {
 }
 ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 defer cancel()
-ack, err := js.Publish(ctx, subject, payload, jetstream.WithMsgID(eventID))
+ack, err := js.Publish(ctx, subject, payload,
+    jetstream.WithExpectStream(os.Getenv("NATS_STREAM_NAME")), jetstream.WithMsgID(eventID))
 if err != nil {
     return err
 }
@@ -215,9 +255,53 @@ log.Printf("accepted stream=%s sequence=%d", ack.Stream, ack.Sequence)
 return nil
 ```
 
-The event ID must identify the same logical message across retries; deduplication is limited to the configured Stream window. A PubAck confirms persistence acceptance, not downstream processing. For Core request/reply, use a finite request timeout, handle no responders and retry only when the operation is safe to repeat. A responder needs its approved subscription and reply publish permission. Never discover or create Streams/Consumers at application startup.
+### Java
 
-## 6. Application Connectivity Troubleshooting
+```java
+// Core publish, with a bounded flush
+nc.publish(subject, payload);
+nc.flush(Duration.ofSeconds(2));
+
+// JetStream publish, with expected Stream and event ID
+PublishOptions pubOpts = PublishOptions.builder()
+    .expectedStream(System.getenv("NATS_STREAM_NAME"))
+    .messageId(eventId)
+    .streamTimeout(Duration.ofSeconds(5))
+    .build();
+PublishAck ack = nc.jetStream().publish(subject, payload, pubOpts);
+```
+
+### Python
+
+```python
+# Core publish, with a bounded flush
+await nc.publish(subject, payload)
+await nc.flush(timeout=2)
+
+# JetStream publish, with expected Stream and event ID
+ack = await nc.jetstream().publish(
+    subject, payload, timeout=5,
+    stream=os.environ["NATS_STREAM_NAME"],
+    headers={"Nats-Msg-Id": event_id},
+)
+```
+
+| Core request/reply | Bounded request (use `NATS_CORE_SUBJECT`) |
+| --- | --- |
+| Go | `nc.Request(subject, payload, 2*time.Second)` |
+| Java | `nc.request(subject, payload, Duration.ofSeconds(2))` |
+| Python | `await nc.request(subject, payload, timeout=2)` |
+
+Use a separate responder with approved subscribe and reply publish permissions. Handle timeouts, no responders and exceptions (including a null Java response). Check every publish error and PubAck. Deduplication applies to the same event ID within the Stream window; PubAck confirms broker acceptance. Use bounded retries and idempotency for uncertain outcomes. Never discover or create Streams/Consumers at application startup.
+
+## 6. Integration Acceptance & Troubleshooting
+
+Run the same application acceptance checks on KIND and during approved shared Dev onboarding:
+
+- Authenticate with the application credential; verify expected grants and denied access. Test destructive/admin denials only against isolated absent resources in disposable KIND or coordinate with SRE.
+- Confirm Core pub/sub, queue distribution or request/reply as applicable. For JetStream, confirm PubAck, event ID deduplication and named durable pull/ACK. Agree exclusive DEFAULT durable use and verify an empty backlog before test pulls. Use synthetic data.
+- In KIND, exercise one broker restart and verify reconnect, delivery progress and idempotency; wait for all replicas to become current before further maintenance. In shared Dev, coordinate failover tests with SRE.
+- Verify invalid credentials, unavailable resources and disconnects keep the service unready. Check graceful shutdown and bounded in-flight processing. Stop test workloads and coordinate DEFAULT cleanup and copied Secret removal with SRE.
 
 | Symptom | Application action |
 | --- | --- |
