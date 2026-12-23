@@ -83,3 +83,5 @@ Passwords are kept out of Helm values and injected from Kubernetes Secrets (`nat
 ## SRE Handoff
 
 Follow the [Installation Guide](docs/installation.md) and its [acceptance checklist](docs/installation.md#day-0-acceptance-checklist), then the [Operations Guides](docs/operations/overview.md) and [Platform Guides](docs/platform-guides/overview.md). The platform and application verification scripts require `NATS_VERIFY_DISPOSABLE=1` on an approved fresh/isolated test environment with disposable DEFAULT resources. Rebuild and publish the utility image from `deploy/util/Dockerfile` with an immutable updated tag (example `0.5.1-r1`) or digest before using the scripts. The application script requires `jq` to verify PubAck, duplicate sequence and actual ACK progress.
+
+For hosts without the NATS CLI, the [basic TCP sanity script](scripts/verify-tcp-access.sh) runs 13 checks using shell and netcat. See [TCP sanity usage](docs/installation.md#basic-tcp-sanity-without-the-nats-cli).

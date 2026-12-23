@@ -2,6 +2,9 @@
 
 ## 2026-12-23
 
+### Added
+- Added executable `scripts/verify-tcp-access.sh` for 13 basic three-tier sanity checks over plaintext TCP using shell and netcat, with no NATS CLI, jq or Python dependency. Retains the disposable DEFAULT guard, validates PubAck and ACK progress, and documents host-side usage.
+
 ### Documentation
 - Documented KIND and shared Dev configuration parity, DEFAULT NACK resources and effective ACL inspection, and existing three-tier verification scripts. Unified application environment variables, SDK integration, publishing and acceptance guidance across Local Setup, Client Setup and Developer Communication.
 

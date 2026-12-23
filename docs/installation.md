@@ -287,6 +287,20 @@ kubectl exec -n nats nats-util -- env NATS_VERIFY_DISPOSABLE=1 /scripts/verify-a
 ```
 Expected: exact `pong` reply, valid JetStream PubAck, duplicate PubAck with matching sequence, stored and pulled synthetic payload, consumer ACK floor progress and all 15 denied guardrails pass (`Failed=0`). Resource-targeted destructive probes use a unique absent Stream rather than the default Stream. Inspect cleanup and baseline resource readiness after tests; never run against an in-use durable.
 
+### Basic TCP sanity without the NATS CLI
+
+On a host with TCP access to NATS, use [verify-tcp-access.sh](../scripts/verify-tcp-access.sh) for 13 representative checks across all three users. It requires `sh`, `nc` and standard shell utilities (`awk`, `dd`, `mkfifo`, `mktemp`), with no NATS CLI, `jq` or Python. Supply the three passwords via environment variables or the existing Kubernetes Secret fallback when available. Run against a disposable DEFAULT account with exclusive use of the empty durable.
+
+```bash
+export NATS_SERVER="nats://<approved-host>:4222"
+export NATS_SYS_PASSWORD="<sys-password>"
+export NATS_DEFAULT_PLATFORM_PASSWORD="<platform-password>"
+export NATS_DEFAULT_APP_PASSWORD="<app-password>"
+NATS_VERIFY_DISPOSABLE=1 ./scripts/verify-tcp-access.sh
+```
+
+Expected `Passed=13/13`. The TCP check verifies broker discovery, JetStream status, resource info, Core request/reply, PubAck, pull/ACK and two permission denials. It leaves one synthetic message subject to Stream retention and advances the test durable cursor. The three full verification scripts above remain the commissioning suite. `NATS_TCP_TIMEOUT` defaults to 30 seconds per user connection.
+
 *(Interactive debugging or ad-hoc endpoint override: shell in via `kubectl exec -it -n nats nats-util -- sh`, or pass `env NATS_SERVER="nats://<override>:4222"` before `/scripts/...`. Optional Prometheus check: forward `svc/nats-surveyor 7777:7777` and confirm `curl -s http://localhost:7777/metrics | grep -E "nats_(up|survey_|stream_)"` returns `nats_up 1` and `nats_survey_surveyed_count 3`.)*
 
 ---
