@@ -36,6 +36,8 @@ spec:
       labels:
         app: payment-service
     spec:
+      # imagePullSecrets:
+      #   - name: registry-credentials
       automountServiceAccountToken: false
       terminationGracePeriodSeconds: 40
       securityContext:
@@ -109,6 +111,8 @@ spec:
       labels:
         app: payment-worker
     spec:
+      # imagePullSecrets:
+      #   - name: registry-credentials
       automountServiceAccountToken: false
       terminationGracePeriodSeconds: 70
       securityContext:
