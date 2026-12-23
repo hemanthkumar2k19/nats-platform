@@ -5,6 +5,9 @@
 - Added CPU and memory requests and limits to both payment demo containers.
 - Switched deployment instructions to Podman, consolidated commands into deployment artifacts, and simplified stateless pods with direct environment configuration.
 
+### Removed
+- Removed the local NATS deployment and provisioning instructions in favor of an existing NATS environment.
+
 ## 2026-12-22
 ### Added
 - Added locally built payment application runtime images and Kubernetes deployments using the existing NATS application Secret.

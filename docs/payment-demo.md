@@ -11,30 +11,25 @@ The HTTP response uses status 202 and paymentStatus pending. The JetStream respo
 
 ## Prerequisites
 
-- Use the disposable DEFAULT account and application credentials in both environments.
+- Use the disposable DEFAULT account and application credentials in the existing NATS deployment.
 - DEFAULT_STREAM captures default.* with file storage, limits retention, discard old, 72h, 10,000 messages, and 256 MiB limits.
 - default-consumer is a durable pull consumer filtered to default.events, with deliver all, explicit ACK, 30s ACK wait, and 5 delivery attempts.
 - The Core subject default.payment.request has three tokens, so the default.* stream does not capture it. Both subjects are permitted by the default.> grant.
 - Use a consumer with no unrelated application traffic or pending messages.
 
-For local resources, follow the [local setup](../README.md). Development uses the provisioned resources directly. Account membership comes from the server's user-to-account mapping. The applications send the username and password via NATS authentication.
+Both services use the existing NATS deployment and its provisioned resources. Account membership comes from the server's user-to-account mapping. The applications send the username and password via NATS authentication.
 
 The service and worker define subject, stream, and consumer constants in their respective main.go files. Update both entry points if these resources change.
 
 ## Manual validation
 
-From the repository root, load the local server credentials in each application terminal and run:
+Supply NATS_SERVERS and NATS_DEFAULT_APP_PASSWORD for the existing NATS deployment in each application terminal. Username and authentication method default to default-app-user and user_password. The legacy NATS_AUTH_PASSWORD variable is accepted when NATS_DEFAULT_APP_PASSWORD is empty or absent. See services/.env.example for connection options.
+
+From the repository root:
 
 ```sh
-set -a
-. deploy/local/.env
-set +a
-export NATS_SERVERS=nats://127.0.0.1:4222
-export NATS_AUTH_METHOD=user_password
 cd services
 ```
-
-For development, supply NATS_SERVERS and NATS_DEFAULT_APP_PASSWORD from the environment in place of the local settings. Username and authentication method default to default-app-user and user_password. The legacy NATS_AUTH_PASSWORD variable is accepted when NATS_DEFAULT_APP_PASSWORD is empty or absent. See services/.env.example for connection options.
 
 Build and start the worker:
 
