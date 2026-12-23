@@ -2,6 +2,7 @@
 
 ## 2026-12-23
 ### Changed
+- Added CPU and memory requests and limits to both payment demo containers.
 - Switched deployment instructions to Podman, consolidated commands into deployment artifacts, and simplified stateless pods with direct environment configuration.
 
 ## 2026-12-22
