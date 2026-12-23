@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-23
+### Changed
+- Switched deployment instructions to Podman, consolidated commands into deployment artifacts, and simplified stateless pods with direct environment configuration.
+
 ## 2026-12-22
 ### Added
 - Added locally built payment application runtime images and Kubernetes deployments using the existing NATS application Secret.
