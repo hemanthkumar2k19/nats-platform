@@ -307,9 +307,11 @@ consumer_info() {
 
 check_consumer_idle() {
     consumer_info
-    require_field "$FRAME_PAYLOAD" num_pending 0
-    require_field "$FRAME_PAYLOAD" num_ack_pending 0
-    require_field "$FRAME_PAYLOAD" num_waiting 0
+    pending=$(json_field "$FRAME_PAYLOAD" num_pending) || fail 'Missing Consumer response field: num_pending.'
+    ack_pending=$(json_field "$FRAME_PAYLOAD" num_ack_pending) || fail 'Missing Consumer response field: num_ack_pending.'
+    waiting=$(json_field "$FRAME_PAYLOAD" num_waiting) || fail 'Missing Consumer response field: num_waiting.'
+    [ "$pending:$ack_pending:$waiting" = '0:0:0' ] || fail \
+        "$STREAM/$CONSUMER is busy (num_pending=$pending, num_ack_pending=$ack_pending, num_waiting=$waiting). Stop test workers, let outstanding pulls expire, and rerun when all counts are zero."
 }
 
 printf 'NATS developer readiness: %s (%s expected brokers)\n' "$SERVER" "$REPLICAS"

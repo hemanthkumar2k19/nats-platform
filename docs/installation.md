@@ -300,6 +300,8 @@ NATS_VERIFY_DISPOSABLE=1 ./scripts/verify-tcp-access.sh
 
 Expected `Passed=9/9`. The System user verifies the endpoint and broker/JetStream health. The Application user verifies login, Stream subject and replica count, durable pull Consumer configuration, an idle test durable, PubAck, pull, and ACK progress. The Application user subscribes to reply inboxes for JetStream responses. The check leaves one synthetic message subject to Stream retention and advances the test durable cursor. The three commissioning scripts above cover ACLs and platform provisioning. `NATS_TCP_TIMEOUT` defaults to 30 seconds per user connection.
 
+If the idle check reports `num_waiting` above zero, stop other test workers on the durable and let outstanding pulls expire before rerunning. The script publishes only after all three counts reach zero.
+
 *(Interactive debugging or ad-hoc endpoint override: shell in via `kubectl exec -it -n nats nats-util -- sh`, or pass `env NATS_SERVER="nats://<override>:4222"` before `/scripts/...`. Optional Prometheus check: forward `svc/nats-surveyor 7777:7777` and confirm `curl -s http://localhost:7777/metrics | grep -E "nats_(up|survey_|stream_)"` returns `nats_up 1` and `nats_survey_surveyed_count 3`.)*
 
 ---

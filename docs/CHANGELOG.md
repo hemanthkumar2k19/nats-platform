@@ -3,6 +3,7 @@
 ## 2026-12-24
 
 ### Changed
+- Report the durable's pending, unacknowledged and waiting-pull counts when TCP readiness stops before publishing.
 - Refocused TCP sanity on nine DEFAULT JetStream developer readiness checks, with System health checks and application-identity verification of Stream, Consumer, publish, pull, and ACK. ACL probes remain in the commissioning suite.
 - Removed the Core request/reply probe from TCP sanity so the 12 remaining checks can run with an application user that can subscribe to reply inboxes for JetStream responses.
 
