@@ -168,7 +168,6 @@ config:
               publish:
                 allow:
                   - "default.>"
-                  - "_INBOX.>" # DEFAULT sandbox responder only
                   - "$JS.API.CONSUMER.MSG.NEXT.DEFAULT_STREAM.default-consumer"
                   - "$JS.ACK.DEFAULT_STREAM.default-consumer.>"
                   - "$JS.API.CONSUMER.INFO.DEFAULT_STREAM.default-consumer"

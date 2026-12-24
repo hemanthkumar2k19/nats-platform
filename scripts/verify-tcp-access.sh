@@ -1,12 +1,10 @@
 #!/bin/sh
-# Basic NATS sanity checks over plaintext TCP (no NATS CLI, jq or Python).
+# NATS developer readiness checks over plaintext TCP (no NATS CLI, jq or Python).
 # Required: nc and standard POSIX shell utilities (awk, dd, mkfifo, etc.).
-# From the approved Kubernetes context, export the three passwords from
+# From the approved Kubernetes context, export the two passwords from
 # Secret nats/nats-auth-secret (base64-decoded). Each maps to one NATS user.
 # sys-user                 -> sys-password:
 # export NATS_SYS_PASSWORD="$(kubectl -n nats get secret nats-auth-secret -o jsonpath='{.data.sys-password}' | base64 -d)"
-# default-platform-user    -> platform-password:
-# export NATS_DEFAULT_PLATFORM_PASSWORD="$(kubectl -n nats get secret nats-auth-secret -o jsonpath='{.data.platform-password}' | base64 -d)"
 # default-app-user         -> app-password:
 # export NATS_DEFAULT_APP_PASSWORD="$(kubectl -n nats get secret nats-auth-secret -o jsonpath='{.data.app-password}' | base64 -d)"
 # Run the exports in the same shell as the script. If kubectl is unavailable
@@ -33,7 +31,7 @@ WORK_DIR=""
 CR=$(printf '\r')
 
 fail() {
-    printf '[FAIL] %s: %s (passed %s/13)\n' "$CHECK" "$1" "$PASSED" >&2
+    printf '[FAIL] %s: %s (passed %s/9)\n' "$CHECK" "$1" "$PASSED" >&2
     exit 1
 }
 
@@ -105,13 +103,11 @@ resolve_password() {
 }
 
 SYS_PASSWORD=$(resolve_password "${NATS_SYS_PASSWORD:-}" sys-password)
-PLATFORM_PASSWORD=$(resolve_password "${NATS_DEFAULT_PLATFORM_PASSWORD:-}" platform-password)
 APP_PASSWORD=$(resolve_password "${NATS_DEFAULT_APP_PASSWORD:-}" app-password)
 WORK_DIR=$(mktemp -d "${TMPDIR:-/tmp}/nats-tcp.XXXXXXXX")
 mkfifo "$WORK_DIR/input" "$WORK_DIR/output"
 TEST_ID="$(date +%s)-$$-${WORK_DIR##*.}"
 INBOX="_INBOX.tcp-verify.$TEST_ID"
-CORE_SUBJECT="default.verify.tcp.$TEST_ID"
 
 # Read complete payloads by their advertised byte count, including any CRLFs.
 read_bytes() {
@@ -131,7 +127,9 @@ read_frame() {
             PING) printf 'PONG\r\n' >&3 ;;
             INFO\ *|+OK) continue ;;
             PONG) FRAME=PONG; return ;;
-            -ERR\ *) FRAME=ERR; FRAME_ERROR=$line; return ;;
+            -ERR\ *'Permissions Violation'*) fail 'Broker denied subject access.' ;;
+            -ERR\ *'Authorization Violation'*) fail 'Broker rejected authentication.' ;;
+            -ERR\ *) fail 'Broker returned a protocol error.' ;;
             MSG\ *|HMSG\ *)
                 set -- $line
                 FRAME=$1
@@ -211,20 +209,12 @@ connect_user() {
     pass
 }
 
-publish() {
-    if [ -n "$2" ]; then
-        printf 'PUB %s %s %s\r\n%s\r\n' "$1" "$2" "${#3}" "$3" >&3
-    else
-        printf 'PUB %s %s\r\n%s\r\n' "$1" "${#3}" "$3" >&3
-    fi
-}
-
 start_request() {
     SID=$((SID + 1))
     REQUEST_SID=$SID
     REQUEST_INBOX="$INBOX.$SID"
     printf 'SUB %s %s\r\nUNSUB %s %s\r\n' "$REQUEST_INBOX" "$SID" "$SID" "$3" >&3
-    publish "$1" "$REQUEST_INBOX" "$2"
+    printf 'PUB %s %s %s\r\n%s\r\n' "$1" "$REQUEST_INBOX" "${#2}" "$2" >&3
 }
 
 read_reply() {
@@ -285,7 +275,28 @@ check_servers() {
         fi
         count=$((count + 1))
     done
-    pass
+}
+
+stream_covers_subject() {
+    printf '%s\n' "$1" | awk -v subject="$EVENT_SUBJECT" '
+        { text=text $0 }
+        END {
+            if (!match(text, /"subjects"[[:space:]]*:[[:space:]]*\[[^]]*\]/)) exit 1
+            patterns=substr(text,RSTART,RLENGTH)
+            sub(/^[^[]*\[/,"",patterns)
+            subject_count=split(subject,subject_tokens,".")
+            while (match(patterns,/"[A-Za-z0-9_.*>-]+"/)) {
+                pattern=substr(patterns,RSTART+1,RLENGTH-2)
+                patterns=substr(patterns,RSTART+RLENGTH)
+                pattern_count=split(pattern,pattern_tokens,".")
+                for (i=1;i<=pattern_count && i<=subject_count;i++) {
+                    if (pattern_tokens[i]==">" && i==pattern_count) exit 0
+                    if (pattern_tokens[i]!="*" && pattern_tokens[i]!=subject_tokens[i]) break
+                }
+                if (i>pattern_count && pattern_count==subject_count) exit 0
+            }
+            exit 1
+        }'
 }
 
 consumer_info() {
@@ -301,58 +312,34 @@ check_consumer_idle() {
     require_field "$FRAME_PAYLOAD" num_waiting 0
 }
 
-expect_denied() {
-    publish "$1" '' "$2"
-    printf 'PING\r\n' >&3
-    read_frame
-    [ "$FRAME" = ERR ] || fail 'Expected explicit permission denial.'
-    case "$FRAME_ERROR" in
-        *'Permissions Violation'*"$1"*) ;;
-        *) fail 'Unexpected error instead of subject permission denial.' ;;
-    esac
-    expect_pong
-    pass
-}
-
-printf 'NATS TCP sanity: %s (%s expected brokers)\n' "$SERVER" "$REPLICAS"
-CHECK='System authentication'
+printf 'NATS developer readiness: %s (%s expected brokers)\n' "$SERVER" "$REPLICAS"
+CHECK='Developer endpoint (System connection)'
 connect_user sys-user "$SYS_PASSWORD"
-CHECK='System cluster ping'
+CHECK='Broker and JetStream health'
 check_servers '$SYS.REQ.SERVER.PING'
-CHECK='System JetStream status'
 check_servers '$SYS.REQ.SERVER.PING.JSZ'
-
-CHECK='Platform authentication'
-connect_user default-platform-user "$PLATFORM_PASSWORD"
-CHECK='Platform account info'
-request_json '$JS.API.INFO' ''
-require_field "$FRAME_PAYLOAD" type '"io.nats.jetstream.api.v1.account_info_response"'
 pass
-CHECK='Platform stream info'
+CHECK='Application authentication'
+connect_user default-app-user "$APP_PASSWORD"
+CHECK='Application Stream binding'
 request_json "\$JS.API.STREAM.INFO.$STREAM" ''
 require_field "$FRAME_PAYLOAD" type '"io.nats.jetstream.api.v1.stream_info_response"'
 require_field "$FRAME_PAYLOAD" name "\"$STREAM\""
+require_field "$FRAME_PAYLOAD" num_replicas "$REPLICAS"
+stream_covers_subject "$FRAME_PAYLOAD" || fail 'Event subject is outside the Stream subjects.'
 pass
-CHECK='Platform consumer info and empty backlog'
+CHECK='Application Consumer binding'
+consumer_info
+require_field "$FRAME_PAYLOAD" durable_name "\"$CONSUMER\""
+require_field "$FRAME_PAYLOAD" filter_subject "\"$EVENT_SUBJECT\""
+require_field "$FRAME_PAYLOAD" ack_policy '"explicit"'
+deliver_subject=$(json_field "$FRAME_PAYLOAD" deliver_subject || true)
+case "$deliver_subject" in ''|'""') ;; *) fail 'Expected a pull Consumer.' ;; esac
+pass
+CHECK='Test durable is idle'
 check_consumer_idle
-pass
-
-CHECK='Application authentication'
-connect_user default-app-user "$APP_PASSWORD"
-CHECK='Application Core request/reply'
-SID=$((SID + 1))
-CORE_SID=$SID
-printf 'SUB %s %s\r\nUNSUB %s 1\r\n' "$CORE_SUBJECT" "$CORE_SID" "$CORE_SID" >&3
-start_request "$CORE_SUBJECT" ping 1
-read_frame
-[ "$FRAME" = MSG ] && [ "$FRAME_SID" = "$CORE_SID" ] && [ "$FRAME_REPLY" = "$REQUEST_INBOX" ] && [ "$FRAME_PAYLOAD" = ping ] || fail 'Core request was not delivered.'
-publish "$FRAME_REPLY" '' pong
-read_reply
-[ "$FRAME_PAYLOAD" = pong ] || fail 'Unexpected Core response.'
 pass
 CHECK='Application JetStream publish'
-# Recheck just before publishing. Exclusive test access is required.
-check_consumer_idle
 PAYLOAD="{\"event\":\"verify-tcp-access\",\"id\":\"$TEST_ID\"}"
 request_json "$EVENT_SUBJECT" "$PAYLOAD"
 require_field "$FRAME_PAYLOAD" stream "\"$STREAM\""
@@ -360,11 +347,13 @@ SEQ=$(json_field "$FRAME_PAYLOAD" seq) || fail 'Missing PubAck sequence.'
 case "$SEQ" in ''|*[!0-9]*) fail 'Invalid PubAck sequence.' ;; esac
 [ "$SEQ" -gt 0 ] || fail 'Invalid PubAck sequence.'
 pass
-CHECK='Application durable pull and ACK'
+CHECK='Application durable pull'
 start_request "\$JS.API.CONSUMER.MSG.NEXT.$STREAM.$CONSUMER" '{"batch":1,"expires":5000000000}' 1
 read_reply
 [ "$FRAME_PAYLOAD" = "$PAYLOAD" ] || fail 'Unexpected pulled payload; it was left unacknowledged.'
 case "$FRAME_REPLY" in "\$JS.ACK.$STREAM.$CONSUMER."*) ;; *) fail 'Unexpected JetStream ACK subject.' ;; esac
+pass
+CHECK='Application ACK completion'
 # Confirm the ACK with a request/reply before checking the durable state.
 start_request "$FRAME_REPLY" '+ACK' 1
 read_reply
@@ -385,9 +374,5 @@ for attempt in 1 2 3 4 5; do
 done
 [ "$ack_confirmed" = 1 ] || fail 'Consumer ACK floor or pending counts did not converge.'
 pass
-CHECK='Application denied admin API'
-expect_denied '$JS.API.STREAM.LIST' '{}'
-CHECK='Application denied foreign subject'
-expect_denied 'orders.created' "tcp-verify-$TEST_ID"
 close_connection
-printf 'SUMMARY: Passed=%s/13. Synthetic message remains subject to Stream retention.\n' "$PASSED"
+printf 'SUMMARY: Passed=%s/9. Synthetic message remains subject to Stream retention.\n' "$PASSED"

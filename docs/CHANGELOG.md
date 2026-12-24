@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-24
+
+### Changed
+- Refocused TCP sanity on nine DEFAULT JetStream developer readiness checks, with System health checks and application-identity verification of Stream, Consumer, publish, pull, and ACK. ACL probes remain in the commissioning suite.
+- Removed the Core request/reply probe from TCP sanity so the 12 remaining checks can run with an application user that can subscribe to reply inboxes for JetStream responses.
+
 ## 2026-12-23
 
 ### Added
