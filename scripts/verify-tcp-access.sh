@@ -21,6 +21,7 @@ CONSUMER="${NATS_CONSUMER_NAME:-default-consumer}"
 EVENT_SUBJECT="${NATS_EVENT_SUBJECT:-default.events}"
 REPLICAS="${NATS_REPLICAS:-3}"
 TIMEOUT="${NATS_TCP_TIMEOUT:-30}"
+PULL_EXPIRY_SECONDS=5
 SECRET_NS="${NATS_NAMESPACE:-nats}"
 SECRET_NAME="${NATS_AUTH_SECRET:-nats-auth-secret}"
 PASSED=0
@@ -28,6 +29,8 @@ CHECK="Pre-flight"
 NC_PID=""
 WATCHDOG_PID=""
 WORK_DIR=""
+PULL_IN_FLIGHT=0
+EVENT_UNCONFIRMED=0
 CR=$(printf '\r')
 
 fail() {
@@ -59,6 +62,13 @@ cleanup() {
     if [ -n "$WORK_DIR" ]; then
         rm -f "$WORK_DIR/input" "$WORK_DIR/output"
         rmdir "$WORK_DIR"
+    fi
+    if [ "$PULL_IN_FLIGHT" = 1 ]; then
+        printf '[INFO] Waiting %ss for the unfinished test pull to expire.\n' "$PULL_EXPIRY_SECONDS" >&2
+        sleep "$PULL_EXPIRY_SECONDS"
+    fi
+    if [ "$EVENT_UNCONFIRMED" = 1 ]; then
+        printf '[INFO] Synthetic event %s may remain on %s with ACK unconfirmed.\n' "$TEST_ID" "$STREAM" >&2
     fi
 }
 trap cleanup EXIT
@@ -343,6 +353,7 @@ check_consumer_idle
 pass
 CHECK='Application JetStream publish'
 PAYLOAD="{\"event\":\"verify-tcp-access\",\"id\":\"$TEST_ID\"}"
+EVENT_UNCONFIRMED=1
 request_json "$EVENT_SUBJECT" "$PAYLOAD"
 require_field "$FRAME_PAYLOAD" stream "\"$STREAM\""
 SEQ=$(json_field "$FRAME_PAYLOAD" seq) || fail 'Missing PubAck sequence.'
@@ -350,8 +361,11 @@ case "$SEQ" in ''|*[!0-9]*) fail 'Invalid PubAck sequence.' ;; esac
 [ "$SEQ" -gt 0 ] || fail 'Invalid PubAck sequence.'
 pass
 CHECK='Application durable pull'
-start_request "\$JS.API.CONSUMER.MSG.NEXT.$STREAM.$CONSUMER" '{"batch":1,"expires":5000000000}' 1
+PULL_IN_FLIGHT=1
+start_request "\$JS.API.CONSUMER.MSG.NEXT.$STREAM.$CONSUMER" \
+    "{\"batch\":1,\"expires\":$((PULL_EXPIRY_SECONDS * 1000000000))}" 1
 read_reply
+PULL_IN_FLIGHT=0
 [ "$FRAME_PAYLOAD" = "$PAYLOAD" ] || fail 'Unexpected pulled payload; it was left unacknowledged.'
 case "$FRAME_REPLY" in "\$JS.ACK.$STREAM.$CONSUMER."*) ;; *) fail 'Unexpected JetStream ACK subject.' ;; esac
 pass
@@ -375,6 +389,7 @@ for attempt in 1 2 3 4 5; do
     sleep 1
 done
 [ "$ack_confirmed" = 1 ] || fail 'Consumer ACK floor or pending counts did not converge.'
+EVENT_UNCONFIRMED=0
 pass
 close_connection
 printf 'SUMMARY: Passed=%s/9. Synthetic message remains subject to Stream retention.\n' "$PASSED"
