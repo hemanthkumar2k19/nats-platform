@@ -230,8 +230,9 @@ start_request() {
 read_reply() {
     read_frame
     case "$FRAME" in MSG|HMSG) ;; *) fail 'Expected a request reply.' ;; esac
-    [ "$FRAME_SID" = "$REQUEST_SID" ] && [ "$FRAME_SUBJECT" = "$REQUEST_INBOX" ] || fail 'Unexpected reply subject or subscription.'
+    [ "$FRAME_SID" = "$REQUEST_SID" ] || fail 'Unexpected reply subscription.'
     case "$FRAME_HEADERS" in 'NATS/1.0 '[345]*) fail 'Server returned a request status error.' ;; esac
+    [ "$FRAME_SUBJECT" = "${1:-$REQUEST_INBOX}" ] || fail 'Unexpected reply subject.'
 }
 
 # Extract scalar fields from the known NATS JSON response schemas.
@@ -364,7 +365,8 @@ CHECK='Application durable pull'
 PULL_IN_FLIGHT=1
 start_request "\$JS.API.CONSUMER.MSG.NEXT.$STREAM.$CONSUMER" \
     "{\"batch\":1,\"expires\":$((PULL_EXPIRY_SECONDS * 1000000000))}" 1
-read_reply
+# JetStream delivers on the inbox subscription ID with the original event subject.
+read_reply "$EVENT_SUBJECT"
 PULL_IN_FLIGHT=0
 [ "$FRAME_PAYLOAD" = "$PAYLOAD" ] || fail 'Unexpected pulled payload; it was left unacknowledged.'
 case "$FRAME_REPLY" in "\$JS.ACK.$STREAM.$CONSUMER."*) ;; *) fail 'Unexpected JetStream ACK subject.' ;; esac
